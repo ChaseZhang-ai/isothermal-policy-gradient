@@ -1,0 +1,298 @@
+{
+  "exp1_llama32_3b": {
+    "script": "exp1_mechanistic_law.py",
+    "args": {
+      "model": "unsloth/Llama-3.2-3B-Instruct",
+      "n_prompts": 48,
+      "out": "build/fresh/exp1_llama32_3b.json"
+    },
+    "output": "build/fresh/exp1_llama32_3b.json"
+  },
+  "exp1_qwen25_1.5b": {
+    "script": "exp1_mechanistic_law.py",
+    "args": {
+      "model": "Qwen/Qwen2.5-1.5B-Instruct",
+      "n_prompts": 48,
+      "out": "build/fresh/exp1_qwen25_1.5b.json"
+    },
+    "output": "build/fresh/exp1_qwen25_1.5b.json"
+  },
+  "exp1_qwen25_3b": {
+    "script": "exp1_mechanistic_law.py",
+    "args": {
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "n_prompts": 48,
+      "out": "build/fresh/exp1_qwen25_3b.json"
+    },
+    "output": "build/fresh/exp1_qwen25_3b.json"
+  },
+  "exp1_qwen25_7b": {
+    "script": "exp1_mechanistic_law.py",
+    "args": {
+      "model": "Qwen/Qwen2.5-7B-Instruct",
+      "n_prompts": 48,
+      "out": "build/fresh/exp1_qwen25_7b.json"
+    },
+    "output": "build/fresh/exp1_qwen25_7b.json"
+  },
+  "exp2_llama3b_grpo": {
+    "script": "exp2_continual_rl.py",
+    "args": {
+      "method": "grpo",
+      "model": "unsloth/Llama-3.2-3B-Instruct",
+      "lr": 1e-05,
+      "seed": 42,
+      "order": "forward",
+      "steps": 50,
+      "out": "build/fresh/exp2_llama3b_grpo.json"
+    },
+    "output": "build/fresh/exp2_llama3b_grpo.json"
+  },
+  "exp2_llama3b_grpo_kl": {
+    "script": "exp2_continual_rl.py",
+    "args": {
+      "method": "grpo_kl",
+      "model": "unsloth/Llama-3.2-3B-Instruct",
+      "lr": 1e-05,
+      "seed": 42,
+      "order": "forward",
+      "steps": 50,
+      "out": "build/fresh/exp2_llama3b_grpo_kl.json"
+    },
+    "output": "build/fresh/exp2_llama3b_grpo_kl.json"
+  },
+  "exp2_llama3b_lipg": {
+    "script": "exp2_continual_rl.py",
+    "args": {
+      "method": "lipg",
+      "model": "unsloth/Llama-3.2-3B-Instruct",
+      "lr": 1e-05,
+      "seed": 42,
+      "order": "forward",
+      "steps": 50,
+      "out": "build/fresh/exp2_llama3b_lipg.json"
+    },
+    "output": "build/fresh/exp2_llama3b_lipg.json"
+  },
+  "exp2_llama3b_lipg_kl": {
+    "script": "exp2_continual_rl.py",
+    "args": {
+      "method": "lipg_kl",
+      "model": "unsloth/Llama-3.2-3B-Instruct",
+      "lr": 1e-05,
+      "seed": 42,
+      "order": "forward",
+      "steps": 50,
+      "out": "build/fresh/exp2_llama3b_lipg_kl.json"
+    },
+    "output": "build/fresh/exp2_llama3b_lipg_kl.json"
+  },
+  "exp2_llama3b_lr3e6_grpo": {
+    "script": "exp2_continual_rl.py",
+    "args": {
+      "method": "grpo",
+      "model": "unsloth/Llama-3.2-3B-Instruct",
+      "lr": 3e-06,
+      "seed": 42,
+      "order": "forward",
+      "steps": 50,
+      "out": "build/fresh/exp2_llama3b_lr3e6_grpo.json"
+    },
+    "output": "build/fresh/exp2_llama3b_lr3e6_grpo.json"
+  },
+  "exp2_llama3b_lr3e6_grpo_kl": {
+    "script": "exp2_continual_rl.py",
+    "args": {
+      "method": "grpo_kl",
+      "model": "unsloth/Llama-3.2-3B-Instruct",
+      "lr": 3e-06,
+      "seed": 42,
+      "order": "forward",
+      "steps": 50,
+      "out": "build/fresh/exp2_llama3b_lr3e6_grpo_kl.json"
+    },
+    "output": "build/fresh/exp2_llama3b_lr3e6_grpo_kl.json"
+  },
+  "exp2_llama3b_lr3e6_lipg": {
+    "script": "exp2_continual_rl.py",
+    "args": {
+      "method": "lipg",
+      "model": "unsloth/Llama-3.2-3B-Instruct",
+      "lr": 3e-06,
+      "seed": 42,
+      "order": "forward",
+      "steps": 50,
+      "out": "build/fresh/exp2_llama3b_lr3e6_lipg.json"
+    },
+    "output": "build/fresh/exp2_llama3b_lr3e6_lipg.json"
+  },
+  "exp2_q15b_gipg": {
+    "script": "exp2_continual_rl.py",
+    "args": {
+      "method": "gipg",
+      "model": "Qwen/Qwen2.5-1.5B-Instruct",
+      "lr": 1e-05,
+      "seed": 42,
+      "order": "forward",
+      "steps": 50,
+      "out": "build/fresh/exp2_q15b_gipg.json"
+    },
+    "output": "build/fresh/exp2_q15b_gipg.json"
+  },
+  "exp2_q15b_grpo": {
+    "script": "exp2_continual_rl.py",
+    "args": {
+      "method": "grpo",
+      "model": "Qwen/Qwen2.5-1.5B-Instruct",
+      "lr": 1e-05,
+      "seed": 42,
+      "order": "forward",
+      "steps": 50,
+      "out": "build/fresh/exp2_q15b_grpo.json"
+    },
+    "output": "build/fresh/exp2_q15b_grpo.json"
+  },
+  "exp2_q15b_grpo_ent": {
+    "script": "exp2_continual_rl.py",
+    "args": {
+      "method": "grpo_ent",
+      "model": "Qwen/Qwen2.5-1.5B-Instruct",
+      "lr": 1e-05,
+      "seed": 42,
+      "order": "forward",
+      "steps": 50,
+      "out": "build/fresh/exp2_q15b_grpo_ent.json"
+    },
+    "output": "build/fresh/exp2_q15b_grpo_ent.json"
+  },
+  "exp2_q15b_grpo_kl": {
+    "script": "exp2_continual_rl.py",
+    "args": {
+      "method": "grpo_kl",
+      "model": "Qwen/Qwen2.5-1.5B-Instruct",
+      "lr": 1e-05,
+      "seed": 42,
+      "order": "forward",
+      "steps": 50,
+      "out": "build/fresh/exp2_q15b_grpo_kl.json"
+    },
+    "output": "build/fresh/exp2_q15b_grpo_kl.json"
+  },
+  "exp2_q15b_lipg": {
+    "script": "exp2_continual_rl.py",
+    "args": {
+      "method": "lipg",
+      "model": "Qwen/Qwen2.5-1.5B-Instruct",
+      "lr": 1e-05,
+      "seed": 42,
+      "order": "forward",
+      "steps": 50,
+      "out": "build/fresh/exp2_q15b_lipg.json"
+    },
+    "output": "build/fresh/exp2_q15b_lipg.json"
+  },
+  "exp2_q15b_lipg_1s": {
+    "script": "exp2_continual_rl.py",
+    "args": {
+      "method": "lipg_1s",
+      "model": "Qwen/Qwen2.5-1.5B-Instruct",
+      "lr": 1e-05,
+      "seed": 42,
+      "order": "forward",
+      "steps": 50,
+      "out": "build/fresh/exp2_q15b_lipg_1s.json"
+    },
+    "output": "build/fresh/exp2_q15b_lipg_1s.json"
+  },
+  "exp2_q15b_lipg_kl": {
+    "script": "exp2_continual_rl.py",
+    "args": {
+      "method": "lipg_kl",
+      "model": "Qwen/Qwen2.5-1.5B-Instruct",
+      "lr": 1e-05,
+      "seed": 42,
+      "order": "forward",
+      "steps": 50,
+      "out": "build/fresh/exp2_q15b_lipg_kl.json"
+    },
+    "output": "build/fresh/exp2_q15b_lipg_kl.json"
+  },
+  "exp2_q15b_lipg_late": {
+    "script": "exp2_continual_rl.py",
+    "args": {
+      "method": "lipg_late",
+      "model": "Qwen/Qwen2.5-1.5B-Instruct",
+      "lr": 1e-05,
+      "seed": 42,
+      "order": "forward",
+      "steps": 50,
+      "out": "build/fresh/exp2_q15b_lipg_late.json"
+    },
+    "output": "build/fresh/exp2_q15b_lipg_late.json"
+  },
+  "exp2_q15b_rev_grpo": {
+    "script": "exp2_continual_rl.py",
+    "args": {
+      "method": "grpo",
+      "model": "Qwen/Qwen2.5-1.5B-Instruct",
+      "lr": 1e-05,
+      "seed": 42,
+      "order": "reverse",
+      "steps": 50,
+      "out": "build/fresh/exp2_q15b_rev_grpo.json"
+    },
+    "output": "build/fresh/exp2_q15b_rev_grpo.json"
+  },
+  "exp2_q15b_rev_lipg": {
+    "script": "exp2_continual_rl.py",
+    "args": {
+      "method": "lipg",
+      "model": "Qwen/Qwen2.5-1.5B-Instruct",
+      "lr": 1e-05,
+      "seed": 42,
+      "order": "reverse",
+      "steps": 50,
+      "out": "build/fresh/exp2_q15b_rev_lipg.json"
+    },
+    "output": "build/fresh/exp2_q15b_rev_lipg.json"
+  },
+  "exp2_q3b_lr3e6_grpo": {
+    "script": "exp2_continual_rl.py",
+    "args": {
+      "method": "grpo",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "lr": 3e-06,
+      "seed": 42,
+      "order": "forward",
+      "steps": 50,
+      "out": "build/fresh/exp2_q3b_lr3e6_grpo.json"
+    },
+    "output": "build/fresh/exp2_q3b_lr3e6_grpo.json"
+  },
+  "exp2_q3b_lr3e6_grpo_kl": {
+    "script": "exp2_continual_rl.py",
+    "args": {
+      "method": "grpo_kl",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "lr": 3e-06,
+      "seed": 42,
+      "order": "forward",
+      "steps": 50,
+      "out": "build/fresh/exp2_q3b_lr3e6_grpo_kl.json"
+    },
+    "output": "build/fresh/exp2_q3b_lr3e6_grpo_kl.json"
+  },
+  "exp2_q3b_lr3e6_lipg": {
+    "script": "exp2_continual_rl.py",
+    "args": {
+      "method": "lipg",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "lr": 3e-06,
+      "seed": 42,
+      "order": "forward",
+      "steps": 50,
+      "out": "build/fresh/exp2_q3b_lr3e6_lipg.json"
+    },
+    "output": "build/fresh/exp2_q3b_lr3e6_lipg.json"
+  }
+}

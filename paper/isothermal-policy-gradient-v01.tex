@@ -1,0 +1,492 @@
+\documentclass[10pt]{article}
+\usepackage[letterpaper,margin=0.85in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm,booktabs,graphicx,xcolor}
+\usepackage[round,authoryear]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\KL}{D_{\mathrm{KL}}}
+\newcommand{\lipg}{\textup{\textsf{L-IPG}}}
+\newcommand{\gipg}{\textup{\textsf{G-IPG}}}
+\newcommand{\grpo}{\textup{\textsf{GRPO}}}
+\newcommand{\grpokl}{\textup{\textsf{GRPO+KL}}}
+\newcommand{\grpoent}{\textup{\textsf{GRPO+Ent}}}
+\newcommand{\lipgkl}{\textup{\textsf{L-IPG+KL}}}
+\newcommand{\lipglate}{\textup{\textsf{L-IPG-Late}}}
+\newcommand{\lipgones}{\textup{\textsf{L-IPG-1S}}}
+
+\title{\textbf{Isothermal Policy Gradients: Eliminating Cross-Task Mode-Sharpening Collapse in Continual LLM Self-Improvement}}
+
+\author{
+  RSI-Science Research Collective\\
+  \texttt{isothermal-policy-gradient}
+}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Reinforcement learning with verifiable rewards (RLVR), such as Group Relative Policy Optimization (\grpo{}), enables large language models (LLMs) to self-improve on individual reasoning domains, yet sequential RLVR across multiple domains still suffers from severe catastrophic forgetting and out-of-distribution (OOD) exploration collapse. We uncover a fundamental geometric mechanism behind this failure: across four models spanning 1.5B--7B parameters and two architecture families (\texttt{Qwen2.5} and \texttt{Llama-3.2}), exact fixed-prefix token-level entropy gradients $e_{\mathcal{T}} = \nabla_\theta \bar{H}_{\mathcal{T}}(\theta \mid \theta_t)|_{\theta=\theta_t}$ align strongly across completely unrelated domains (arithmetic search, grade-school math, science QA, and Python coding), forming a \emph{depth-amplified, domain-invariant mode-sharpening cone} whose cross-domain cosine similarity increases $1.05\times$--$2.63\times$ from early to late transformer layers and reaches $+0.668$ in the final RMSNorm (vs.\ near-zero random-advantage controls). We prove that this alignment arises from a universal radial logit-variance law ($\partial H / \partial \alpha = -\Var_{\pi}(z) \le 0$) and induces provable first-order cross-task entropy spillover under standard policy-gradient updates. To eliminate this spillover without replay data, a reference model, or fragile scalar entropy weights, we introduce \textbf{Layer-Wise Isothermal Policy Gradients (\lipg{})}, which applies exact two-sided orthogonal projection of each layer's policy gradient onto the tangent space of its iso-entropy manifold ($\langle d_t^{(\ell),\,\text{\lipg{}}}, e_t^{(\ell)} \rangle = 0$). We prove that \lipg{} guarantees zero first-order conditional entropy drift (blocking both collapse and blow-up), first-order descent on the empirical policy-gradient loss, exact scale invariance, and strictly stronger shared-cone decoupling than global projection. On a 3-task continual self-improvement benchmark (Countdown-3 $\to$ GSM8K $\to$ ARC-Challenge) with an unseen MBPP coding probe, \lipg{} outperforms standard \grpo{} by \textbf{+9.44~pp} ($95\%$ CI $[+7.19, +11.75]$) on \texttt{Qwen2.5-1.5B}, \textbf{+9.77~pp} ($[+7.03, +12.50]$) on \texttt{Qwen2.5-3B}, and \textbf{+5.24~pp} ($[+3.29, +7.26]$) on \texttt{Llama-3.2-3B}, while also outperforming KL-regularized \grpo{} by \textbf{+6.09 to +8.46~pp} across all three models without storing a reference checkpoint.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+A central aspiration of modern artificial intelligence is \emph{continual self-improvement}: enabling a large language model (LLM) to autonomously master a sequence of verifiable reasoning domains---such as symbolic search, mathematical problem solving, scientific reasoning, and programming---while retaining previously acquired capabilities and preserving exploration headroom for unseen future tasks. Recent work has shown that on-policy reinforcement learning with verifiable rewards (RLVR), including \grpo{} \citep{shao2024deepseekmath,guo2025deepseekr1}, forgets less than off-policy supervised fine-tuning (SFT) at matched target accuracy \citep{shenfeld2025rlsrazor}. Nevertheless, sequential RLVR across distinct domains still exhibits substantial catastrophic forgetting, cross-domain KL drift, and Pass@$k$ diversity collapse \citep{luo2026rlforgets,yue2025does}.
+
+Existing remedies face a painful stability--plasticity dilemma. Anchoring the policy to a frozen previous checkpoint via a KL penalty (\grpokl{}) curbs forgetting, but doubles model-weight memory during training and systematically throttles new-task plasticity. Conversely, adding an uncalibrated scalar entropy bonus $+\alpha H(\pi_\theta)$ (\grpoent{}) is notoriously brittle across sequential tasks: because gradient norms and reward variances shift dramatically across domains, a fixed $\alpha$ that prevents collapse on one domain can trigger catastrophic entropy explosion on the next. Hard orthogonal subspace methods such as O-LoRA \citep{wang2023olora} protect prior tasks by zeroing updates in prior subspaces, but restrict positive transfer across shared reasoning primitives.
+
+In this paper, we take a mechanistic approach and ask: \emph{Why does a policy-gradient update trained solely on Task $A$ collapse entropy and degrade exploration on an unrelated Task $B$?} We discover that the culprit is a remarkably structured, architecture-wide geometric phenomenon:
+\begin{itemize}
+    \item \textbf{Mechanistic Discovery (Depth-Amplified Mode-Sharpening Cone).} Across four open-weight LLMs spanning 1.5B--7B parameters and two distinct architecture families (\texttt{Qwen2.5-1.5B/3B/7B-Instruct} and \texttt{Llama-3.2-3B-Instruct}), exact fixed-prefix token-level entropy gradients $e_{\mathcal{T}}$ exhibit strong positive cosine alignment across four completely unrelated domains (Countdown-3, GSM8K, ARC-Challenge, and MBPP). This alignment amplifies monotonically with depth---rising $1.05\times$--$2.63\times$ from early to late transformer blocks and reaching $+0.668$ in the final RMSNorm of \texttt{Qwen2.5-1.5B} and $+0.344$ in \texttt{Llama-3.2-3B}---whereas random-advantage policy-gradient controls cluster near zero ($-0.132$ to $+0.019$). We prove via a universal \textbf{Radial Logit-Variance Law} (Theorem~\ref{thm:radial}) that scaling the final RMSNorm gain (or unembedding scale) acts as a domain-invariant inverse-temperature multiplier ($\partial H/\partial\alpha = -\Var_\pi(z) \le 0$), directly explaining why mode-sharpening on one domain spills over into unrelated domains (Theorem~\ref{thm:spillover}).
+    \item \textbf{Algorithm (\lipg{}: Layer-Wise Isothermal Policy Gradients).} Rather than fighting mode-sharpening with an additive entropy bonus or a memory-heavy KL reference model, we project each transformer layer's policy gradient orthogonally onto the tangent space of its own iso-entropy manifold:
+    \[
+        d_t^{(\ell),\,\text{\lipg{}}} = d_t^{(\ell)} - \frac{\langle d_t^{(\ell)}, e_t^{(\ell)} \rangle}{\|e_t^{(\ell)}\|_2^2 + \epsilon}\, e_t^{(\ell)}.
+    \]
+    \lipg{} has \textbf{zero tunable regularization hyperparameters}, requires \textbf{no replay buffer} and \textbf{no frozen reference model}, and is invariant to policy-gradient scaling. We prove (Theorem~\ref{thm:lipg}) that \lipg{} enforces exact first-order conditional entropy invariance (eliminating both collapse and blow-up), guarantees first-order descent on the empirical policy-gradient loss ($\langle d_t^{\text{\lipg{}}}, d_t \rangle = \sum_\ell \|d_t^{(\ell)}\|_2^2 \sin^2 \phi_\ell \ge 0$), and decouples shared-cone cross-task entropy spillover strictly more effectively than global projection (\gipg{}).
+    \item \textbf{Empirical Dominance Across Scales and Families.} On our 3-task sequential RLVR benchmark (Countdown-3 $\to$ GSM8K $\to$ ARC-Challenge) with an unseen MBPP probe, \lipg{} reaches the highest 3-task average Pass@1 on all three models: \textbf{59.28\%} vs.\ 49.84\% (\grpo{}, \textbf{+9.44~pp}, 95\% CI $[+7.19, +11.75]$) and 53.19\% (\grpokl{}, \textbf{+6.09~pp}, $[+3.45, +8.72]$) on \texttt{Qwen2.5-1.5B}; \textbf{54.95\%} vs.\ 45.18\% (\grpo{}, \textbf{+9.77~pp}) and 46.48\% (\grpokl{}, \textbf{+8.46~pp}) on \texttt{Qwen2.5-3B}; and \textbf{61.23\%} vs.\ 55.99\% (\grpo{}, \textbf{+5.24~pp}) and 55.05\% (\grpokl{}, \textbf{+6.18~pp}) on \texttt{Llama-3.2-3B}. On unseen MBPP, \lipg{} maintains isothermal entropy and reduces KL drift by $2.4\times$--$7.9\times$ vs.\ \grpo{} on both 3B models.
+    \item \textbf{Comprehensive Ablations \& Transparent Boundary Analysis.} An 8-method ablation study on \texttt{Qwen2.5-1.5B} isolates every design choice: layer-wise projection outperforms global projection by +4.88~pp ($[+2.80, +7.03]$); two-sided projection prevents the catastrophic entropy blow-up of one-sided projection (59.28\% vs.\ 38.96\%) and additive entropy bonuses (24.19\%); full-depth projection prevents early-to-late drift leakage seen in late-layer-only projection (46.97\%); and combining \lipg{} with KL anchoring (\lipgkl{}) achieves the highest overall Pass@8 (86.72\%) and lowest OOD KL drift (0.016). Under reverse task order (ARC $\to$ GSM8K $\to$ Countdown-3), \lipg{} achieves +3.03~pp positive backward transfer vs.\ $-3.47$~pp forgetting for \grpo{} (+6.49~pp swing, $[+3.22, +10.06]$) and +6.25~pp higher Pass@8, while revealing an instructive trade-off on final-task single-sample sharpening.
+\end{itemize}
+
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Self-Improvement and RLVR for Reasoning.}
+Iterative self-training methods such as STaR \citep{zelikman2022star} and ReST-EM \citep{singh2024restem} reinforce verified model-generated rationales via filtered supervised updates, while online RLVR algorithms such as \grpo{} \citep{shao2024deepseekmath,guo2025deepseekr1} and Dr.\ GRPO \citep{liu2025understanding} optimize group-normalized relative advantages. Recent analyses highlight that single-task RLVR often sharpens Pass@1 at the expense of Pass@$k$ diversity \citep{yue2025does,cui2025entropy}, motivating single-task exploration methods such as Pass@$k$ training \citep{chen2026passk}. Our work extends this inquiry to the \emph{continual} multi-task setting, uncovering the cross-domain geometric mechanism that couples within-task sharpening to cross-task forgetting and OOD collapse.
+
+\paragraph{Continual Post-Training and Catastrophic Forgetting.}
+Classical continual learning mitigates forgetting via parameter-importance penalties such as EWC \citep{kirkpatrick2017ewc}, episodic gradient projection such as GEM \citep{lopezpaz2017gem}, or orthogonal low-rank subspaces such as O-LoRA \citep{wang2023olora}. In LLM post-training, \citet{shenfeld2025rlsrazor} showed that on-policy RL forgets less than SFT due to implicit KL minimization, while \citet{shenfeld2026sdft} and \citet{zhao2026opsd} explored on-policy self-distillation (SDFT/OPSD) using demonstration-conditioned teachers. However, \citet{luo2026rlforgets} demonstrated that sequential RLVR still forgets across domains because standard KL penalties constrain current-task rather than prior-task drift. Unlike EWC, GEM, or CPO---which require storing prior-task Fisher matrices, episodic replay buffers, or reference checkpoints---\lipg{} is completely replay-free and reference-free, removing the cross-domain mode-sharpening component directly from the current-task gradient.
+
+\paragraph{Gradient Surgery and Geometric Projection.}
+Projecting conflicting gradients onto orthogonal subspaces is a well-established tool in multi-task learning \citep{yu2020pcgrad} and episodic continual learning \citep{lopezpaz2017gem}. Those methods project gradients between pairs of \emph{task losses}, requiring simultaneous access to multiple tasks or stored replay examples. In contrast, \lipg{} projects a single task's policy gradient orthogonally to its \emph{own exact token-level entropy gradient} at every transformer layer, exploiting the shared cross-domain mode-sharpening cone without any access to past or future task data.
+
+\section{The Cross-Task Mode-Sharpening Mechanism}
+\label{sec:mechanism}
+
+Consider an autoregressive language model $\pi_\theta(y \mid x) = \prod_{s=1}^{|y|} \pi_\theta(y_s \mid y_{<s}, x)$ parameterized by $\theta = (\theta^{(1)}, \dots, \theta^{(M)})$ partitioned into layer groups $\ell \in \{1, \dots, M\}$ (embeddings, transformer blocks, final RMSNorm, and unembedding head). At parameter state $\theta_t$, for any task distribution $\mathcal{T}$, define the \textbf{fixed-prefix conditional token-level entropy} and its exact gradient evaluated at $\theta = \theta_t$:
+\begin{equation}
+    \bar{H}_{\mathcal{T}}(\theta \mid \theta_t) := \E_{x \sim \mathcal{T},\, y \sim \pi_{\theta_t}(\cdot|x)}\!\left[\frac{1}{|y|}\sum_{s=1}^{|y|} H\!\big(\pi_\theta(\cdot \mid y_{<s}, x)\big)\right],
+    \qquad
+    e_{\mathcal{T}} := \left.\nabla_\theta \bar{H}_{\mathcal{T}}(\theta \mid \theta_t)\right|_{\theta = \theta_t},
+    \label{eq:ent_grad}
+\end{equation}
+where $H(p) = -\sum_{v \in \mathcal{V}} p_v \log p_v$ is the Shannon entropy over vocabulary $\mathcal{V}$. Holding the rollout distribution $\pi_{\theta_t}(\cdot|x)$ fixed while differentiating through the per-token logit distributions $\pi_\theta(\cdot \mid y_{<s}, x)$ yields a low-variance analytical token-level entropy gradient per rollout (in contrast to high-variance sequence-level REINFORCE estimators). Note that the full on-policy trajectory entropy $\bar{H}_{\mathcal{T}}(\theta \mid \theta)$ differs from $\bar{H}_{\mathcal{T}}(\theta \mid \theta_t)$ by a prefix-distribution-shift score term $\E[\bar{H}(y)\nabla_\theta \log \pi_\theta(y|x)]$; all theoretical identities below are exact for the conditional functional $\bar{H}_{\mathcal{T}}(\theta \mid \theta_t)$.
+
+\subsection{Theoretical Analysis}
+
+Why should the conditional entropy gradients $e_{\mathcal{T}_1}$ and $e_{\mathcal{T}_2}$ of two completely unrelated domains---say, arithmetic search and Python coding---align in a billion-dimensional parameter space? Our first theorem identifies the exact physical mechanism.
+
+\begin{theorem}[Radial Logit-Variance Law]
+\label{thm:radial}
+Let $z \in \R^{|\mathcal{V}|}$ be the pre-softmax logit vector at any token position, and consider a radial scaling $z(\alpha) = \alpha z$ with $\alpha > 0$ and $\pi_\alpha(v) = \mathrm{softmax}(\alpha z)_v$. In a pre-norm transformer with a bias-free unembedding head $z = W_U(\mathrm{RMSNorm}(h) \odot w_{\mathrm{norm}})$, this scaling is induced identically for every token and domain by scaling the final RMSNorm gain $w_{\mathrm{norm}} \mapsto \alpha w_{\mathrm{norm}}$ (or equivalently scaling $W_U \mapsto \alpha W_U$; note that pre-norm residual scaling $\alpha h$ is absorbed by $\mathrm{RMSNorm}$). At $\alpha = 1$:
+\begin{equation}
+    \left.\frac{\partial H(\pi_\alpha)}{\partial \alpha}\right|_{\alpha=1} = -\Var_{v \sim \pi_1}(z_v) \le 0,
+    \label{eq:radial}
+\end{equation}
+with strict inequality whenever $\pi_1$ is non-uniform on its support. Consequently, for any two domains $\mathcal{T}_1, \mathcal{T}_2$ with positive expected logit variance, the radial component of $e_{\mathcal{T}_1}^{\mathrm{norm}}$ and $e_{\mathcal{T}_2}^{\mathrm{norm}}$ points in the \emph{exact same} negative radial direction ($-w_{\mathrm{norm}}$), forming a domain-invariant mode-sharpening cone.
+\end{theorem}
+
+The complete proof is given in Appendix~\ref{app:proofs}. Intuitively, scaling up the final RMSNorm gain acts as a universal inverse-temperature knob across every token in every domain: regardless of whether the model is solving an algebra equation or writing Python code, increasing the radial logit scale sharpens the softmax distribution and reduces entropy at rate $\Var_\pi(z)$.
+
+\begin{theorem}[Cross-Task First-Order Entropy-Spillover Law]
+\label{thm:spillover}
+Assume $\bar{H}_{\mathcal{T}_j}(\cdot \mid \theta_t)$ is $C^2$-smooth in a neighborhood of $\theta_t$, and suppose the model takes a policy-gradient descent step $\theta_{t+1} = \theta_t - \eta d_k$ on task $\mathcal{T}_k$ (where $d_k = \nabla_\theta \mathcal{L}_{\mathrm{PG}, k}$ so $-d_k$ ascends the empirical policy-gradient surrogate). Let $\mathcal{L}_+ = \{\ell \in \{1,\dots,M\} : \|e_k^{(\ell)}\|_2 > 0\}$ denote the layers with nonzero task-$\mathcal{T}_k$ entropy gradient, and decompose $e_j^{(\ell)} = \rho_{jk}^{(\ell)} \frac{\|e_j^{(\ell)}\|_2}{\|e_k^{(\ell)}\|_2} e_k^{(\ell)} + e_{j\perp k}^{(\ell)}$ for $\ell \in \mathcal{L}_+$, where $\rho_{jk}^{(\ell)} = \cos(e_j^{(\ell)}, e_k^{(\ell)})$. Then the first-order change in conditional entropy on an arbitrary other task $\mathcal{T}_j$ (prior or unseen) is
+\begin{equation}
+    \Delta \bar{H}_{\mathcal{T}_j}
+    := \bar{H}_{\mathcal{T}_j}(\theta_{t+1} \mid \theta_t) - \bar{H}_{\mathcal{T}_j}(\theta_t \mid \theta_t)
+    = -\eta \sum_{\ell \in \mathcal{L}_+} \left(
+        \rho_{jk}^{(\ell)} \frac{\|e_j^{(\ell)}\|_2}{\|e_k^{(\ell)}\|_2} \langle d_k^{(\ell)}, e_k^{(\ell)} \rangle
+        + \langle d_k^{(\ell)}, e_{j\perp k}^{(\ell)} \rangle
+      \right)
+      - \eta \sum_{\ell \notin \mathcal{L}_+} \langle d_k^{(\ell)}, e_j^{(\ell)} \rangle
+      + O(\eta^2).
+    \label{eq:spillover}
+\end{equation}
+Whenever $\rho_{jk}^{(\ell)} > 0$ (shared mode-sharpening cone) and standard RLVR sharpens task $\mathcal{T}_k$ ($\langle d_k^{(\ell)}, e_k^{(\ell)} \rangle > 0$), the shared-cone term in \eqref{eq:spillover} is strictly negative, inducing systematic first-order cross-task entropy collapse on $\mathcal{T}_j$.
+\end{theorem}
+
+\begin{remark}[Connection to Pass@$k$ Exploration]
+\label{rem:passk}
+Informally, the per-token perplexity $\exp(\bar{H}_{\mathcal{T}_j})$ measures the effective branching factor of next-token choices on task $\mathcal{T}_j$. When cross-task spillover drives $\bar{H}_{\mathcal{T}_j} \to 0$, $k$ independent rollouts collapse toward identical trajectories, eroding multi-sample Pass@$k$ exploration headroom on both prior and unseen future tasks.
+\end{remark}
+
+\subsection{Empirical Verification Across Four Models and Four Domains}
+\label{sec:exp1}
+
+To test Theorems~\ref{thm:radial} and~\ref{thm:spillover}, we run a controlled mechanistic diagnostic (Experiment~1) on four open-weight instruction-tuned LLMs spanning 1.5B to 7B parameters and two architecture families: \texttt{Qwen2.5-1.5B-Instruct}, \texttt{Qwen2.5-3B-Instruct}, \texttt{Qwen2.5-7B-Instruct} \citep{qwen2025qwen25}, and \texttt{Llama-3.2-3B-Instruct} \citep{dubey2024llama3}. For each model, we sample on-policy rollouts on $48$ prompts from each of four distinct domains---Countdown-3 (symbolic arithmetic search), GSM8K (grade-school math, \citealp{cobbe2021gsm8k}), ARC-Challenge (science QA, \citealp{clark2018arc}), and MBPP (Python programming, \citealp{austin2021mbpp})---and compute exact \texttt{float64} pairwise cross-domain cosine similarities of $e_{\mathcal{T}}^{(\ell)}$ across all transformer layers and the final RMSNorm, alongside a zero-mean random-advantage policy-gradient control $g_{\mathcal{T}}^{\mathrm{rand}}$.
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Cross-domain mode-sharpening alignment across 4 models and 4 distinct domains} (Countdown-3, GSM8K, ARC, MBPP). All cosines are exact \texttt{float64} means over all 6 distinct domain pairs. Across all 4 models, late transformer layers exhibit $1.05\times$--$2.63\times$ higher cross-domain entropy alignment than early layers, while random-advantage controls cluster near zero. Theorem~\ref{thm:radial} holds numerically to $\le 6.7\times 10^{-3}$ relative error across all 16 model--domain cells.}
+\label{tab:exp1}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Model} & \textbf{Global $\cos(e_i, e_j)$} & \textbf{Ctrl $\cos(g^{\mathrm{rand}})$} & \textbf{Early Half} & \textbf{Late Half} & \textbf{Last Layer} & \textbf{Final Norm} \\
+\midrule
+\texttt{Qwen2.5-1.5B-Instruct} & $+0.2759$ & $-0.0465$ & $+0.1970$ & $+0.3452$ & $+0.4396$ & $+0.6676$ \\
+\texttt{Qwen2.5-3B-Instruct}   & $+0.1292$ & $-0.1318$ & $+0.0711$ & $+0.1526$ & $+0.1522$ & $+0.1931$ \\
+\texttt{Qwen2.5-7B-Instruct}   & $+0.0818$ & $-0.0074$ & $+0.0553$ & $+0.1452$ & $+0.2023$ & $-0.0077$ \\
+\texttt{Llama-3.2-3B-Instruct} & $+0.2381$ & $+0.0185$ & $+0.1822$ & $+0.1909$ & $+0.2323$ & $+0.3441$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig1_depth_cone.pdf}
+\caption{\textbf{Empirical verification of the Depth-Amplified Cross-Domain Mode-Sharpening Cone.} \textbf{(a)} Mean pairwise cross-domain cosine similarity of layer-wise entropy gradients $e_{\mathcal{T}}^{(\ell)}$ across four unrelated domains (Countdown-3, GSM8K, ARC, MBPP) vs.\ normalized depth $\ell/L$. All four models lie well above the random-advantage control band and amplify strongly toward output layers. \textbf{(b)} Full $4\times 4$ global cross-domain cosine matrix on \texttt{Qwen2.5-1.5B-Instruct}.}
+\label{fig:depth_cone}
+\end{figure}
+
+Table~\ref{tab:exp1} and Figure~\ref{fig:depth_cone} confirm three key predictions:
+\begin{enumerate}
+    \item \textbf{Exact Radial Identity:} Finite-difference checks of $\partial H / \partial \alpha|_{\alpha=1}$ match $-\Var_{\pi}(z)$ to relative error $4.8\times 10^{-5}$--$6.7\times 10^{-3}$ across all 16 model--domain pairs.
+    \item \textbf{Universal Positive Cross-Domain Alignment:} Global $\cos(e_i, e_j)$ is strictly positive across all 4 models ($+0.082$ to $+0.276$), vastly exceeding random-advantage controls ($-0.132$ to $+0.019$).
+    \item \textbf{Depth Amplification \& Logit-Variance Scaling:} On 4/4 models, late transformer layers exhibit $1.05\times$--$2.63\times$ higher cross-domain entropy alignment than early layers (e.g., $+0.197 \to +0.345 \to +0.440$ in \texttt{Qwen2.5-1.5B}, $+0.055 \to +0.145 \to +0.202$ in \texttt{Qwen2.5-7B}). Consistent with Theorem~\ref{thm:radial}, final-norm alignment scales with residual logit variance $\Var_\pi(z)$: higher-entropy models (\texttt{Qwen2.5-1.5B}, mean $\Var_\pi(z) = 1.24$; \texttt{Llama-3.2-3B}, mean $\Var_\pi(z) = 1.81$) show the strongest final-norm alignment ($+0.668$ and $+0.344$), whereas already near-saturated \texttt{Qwen2.5-7B} (ARC $\bar{H}=0.075$, $\Var_\pi(z)=0.065$) concentrates alignment in the late transformer blocks rather than the final norm.
+\end{enumerate}
+
+\section{Layer-Wise Isothermal Policy Gradients (\lipg{})}
+\label{sec:method}
+
+Theorem~\ref{thm:spillover} reveals a direct geometric remedy: the entire shared-cone cross-task entropy spillover term in \eqref{eq:spillover},
+\[
+    -\eta \sum_{\ell \in \mathcal{L}_+} \rho_{jk}^{(\ell)} \frac{\|e_j^{(\ell)}\|_2}{\|e_k^{(\ell)}\|_2} \langle d_k^{(\ell)}, e_k^{(\ell)} \rangle,
+\]
+vanishes \emph{identically} if we enforce $\langle d_k^{(\ell)}, e_k^{(\ell)} \rangle = 0$ at every layer group $\ell$.
+
+\subsection{Algorithm}
+Given a batch of $B$ prompts and $G$ on-policy rollouts $\{y_{i,g}\}_{g=1}^G \sim \pi_\theta(\cdot \mid x_i)$ with group-normalized advantages $A_{i,g} = (r_{i,g} - \bar{r}_i)/(\sigma_i + 10^{-6})$, standard \grpo{} computes the policy-gradient descent vector $d_t = \nabla_\theta \mathcal{L}_{\mathrm{PG}}(\theta)$, where
+\begin{equation}
+    \mathcal{L}_{\mathrm{PG}}(\theta) = -\frac{1}{|M|} \sum_{i=1}^B \sum_{g=1}^G \sum_{s \in M_{i,g}} A_{i,g} \log \pi_\theta(y_{i,g,s} \mid y_{i,g,<s}, x_i).
+    \label{eq:grpo}
+\end{equation}
+On the \emph{exact same} rollout batch (requiring zero extra rollout generation and zero reference model), \lipg{} computes the exact fixed-prefix token-level entropy gradient $e_t = \nabla_\theta \bar{H}_t(\theta \mid \theta_t)|_{\theta=\theta_t}$ and projects each layer group $\ell \in \{1, \dots, M\}$ onto the orthogonal complement of $e_t^{(\ell)}$:
+\begin{equation}
+    d_t^{(\ell),\,\text{\lipg{}}} = d_t^{(\ell)} - \frac{\langle d_t^{(\ell)}, e_t^{(\ell)} \rangle}{\|e_t^{(\ell)}\|_2^2 + \epsilon}\, e_t^{(\ell)},
+    \label{eq:lipg}
+\end{equation}
+with $\epsilon = 10^{-12}$ and dot products accumulated in \texttt{float64}. Crucially, \eqref{eq:lipg} is \textbf{two-sided}: it removes \emph{both} entropy-collapsing components ($\langle d_t^{(\ell)}, e_t^{(\ell)} \rangle > 0$) and entropy-inflating components ($\langle d_t^{(\ell)}, e_t^{(\ell)} \rangle < 0$), keeping each layer strictly tangent to its iso-entropy manifold. Algorithm~1 summarizes the complete procedure.
+
+\begin{figure}[t]
+\centering
+\fbox{\begin{minipage}{0.95\textwidth}
+\small
+\textbf{Algorithm 1: Layer-Wise Isothermal Policy Gradient (\lipg{})}\\[2pt]
+\textbf{Input:} Policy $\pi_\theta$ partitioned into layer groups $\{\theta^{(\ell)}\}_{\ell=1}^M$, task stream $\mathcal{T}_1,\dots,\mathcal{T}_K$, learning rate $\eta$.
+\begin{enumerate}
+  \item \textbf{For} each task $\mathcal{T}_k$ and step $t = 1, \dots, S$:
+  \item \quad Sample $B$ prompts $\{x_i\} \sim \mathcal{T}_k$ and $G$ on-policy rollouts $\{y_{i,g}\} \sim \pi_\theta(\cdot \mid x_i)$.
+  \item \quad Compute verifiable rewards $r_{i,g}$ and group-normalized advantages $A_{i,g}$.
+  \item \quad Compute exact conditional token-level entropy gradient $e_t \leftarrow \nabla_\theta \bar{H}_t(\theta \mid \theta_t)|_{\theta=\theta_t}$ on $\{y_{i,g}\}$.
+  \item \quad Compute \grpo{} policy gradient $d_t \leftarrow \nabla_\theta \mathcal{L}_{\mathrm{PG}}(\theta)$ on $\{y_{i,g}\}$ (optionally $+\beta\nabla_\theta \KL$ for \lipgkl{}).
+  \item \quad \textbf{For} each layer group $\ell = 1, \dots, M$: \quad $d_t^{(\ell)} \leftarrow d_t^{(\ell)} - \dfrac{\langle d_t^{(\ell)}, e_t^{(\ell)} \rangle}{\|e_t^{(\ell)}\|_2^2 + 10^{-12}}\, e_t^{(\ell)}$ \hfill\textit{(\texttt{float64}, two-sided)}
+  \item \quad Clip global gradient norm to $1.0$ and update $\theta \leftarrow \mathrm{AdamW}(\theta, d_t, \eta)$.
+\end{enumerate}
+\end{minipage}}
+\end{figure}
+
+\subsection{Theoretical Properties}
+
+\begin{theorem}[Properties of Layer-Wise Isothermal Policy Gradients]
+\label{thm:lipg}
+At step $t$ on task $\mathcal{T}_k$, let $d_t^{\text{\lipg{}}}$ be defined by \eqref{eq:lipg} (with $\epsilon \to 0^+$ on all layers $\ell \in \mathcal{L}_+$ where $\|e_t^{(\ell)}\|_2 > 0$), and let $\phi_\ell \in [0, \pi]$ denote the angle between $d_t^{(\ell)}$ and $e_t^{(\ell)}$. Under a raw gradient step $\Delta\theta = -\eta d_t^{\text{\lipg{}}}$, the following four properties hold simultaneously:
+\begin{enumerate}
+    \item \textbf{Exact First-Order Conditional Isothermal Invariance:} $\langle d_t^{\text{\lipg{}}}, e_t \rangle = \sum_{\ell=1}^M \langle d_t^{(\ell),\,\text{\lipg{}}}, e_t^{(\ell)} \rangle = 0$, so $\Delta \bar{H}_{\mathcal{T}_k} = O(\eta^2)$ (eliminating both first-order conditional entropy collapse and blow-up).
+    \item \textbf{First-Order Descent on Empirical Policy-Gradient Loss:}
+    \[
+        \langle d_t^{\text{\lipg{}}}, d_t \rangle = \sum_{\ell \in \mathcal{L}_+} \|d_t^{(\ell)}\|_2^2 \sin^2 \phi_\ell + \sum_{\ell \notin \mathcal{L}_+} \|d_t^{(\ell)}\|_2^2 \ge 0,
+    \]
+    with strict positivity whenever $d_t^{(\ell)}$ is not collinear with $e_t^{(\ell)}$ at some layer $\ell$ (i.e., whenever the batch policy update is not pure mode-sharpening).
+    \item \textbf{Exact Scale Invariance:} For any positive reward or policy-gradient scaling $c > 0$, $(c d_t)^{\text{\lipg{}}} = c\, d_t^{\text{\lipg{}}}$, whereas an additive bonus $d_t - \alpha e_t$ changes its effective regularization strength by $1/c$.
+    \item \textbf{Strict Shared-Cone Decoupling Over Global Projection:} For any other task $\mathcal{T}_j$, the entire shared-cone spillover term in Theorem~\ref{thm:spillover} vanishes identically under \lipg{} ($\sum_{\ell \in \mathcal{L}_+} w_\ell \langle d_t^{(\ell),\,\text{\lipg{}}}, e_t^{(\ell)} \rangle = 0$, where $w_\ell := \rho_{jk}^{(\ell)} \|e_j^{(\ell)}\|_2 / \|e_t^{(\ell)}\|_2$). In contrast, global projection (\gipg{}) enforces only $\sum_\ell \langle d_t^{(\ell),\,\text{\gipg{}}}, e_t^{(\ell)} \rangle = 0$, allowing opposing early- and late-layer entropy drifts to cancel globally while generically leaking nonzero spillover $\sum_{\ell \in \mathcal{L}_+} w_\ell \langle d_t^{(\ell),\,\text{\gipg{}}}, e_t^{(\ell)} \rangle \ne 0$ whenever the depth weights $w_\ell$ are non-constant across $\ell$.
+\end{enumerate}
+\end{theorem}
+
+Property~4 explains directly why Table~\ref{tab:exp1}'s depth-amplification curve ($1.05\times$--$2.63\times$) makes \emph{layer-wise} projection strictly superior to \emph{global} projection: because the cross-domain alignment weight $w_\ell$ varies sharply with depth, global projection leaves late-layer mode-sharpening under-projected while over-projecting early layers. Complete proofs are in Appendix~\ref{app:proofs}.
+
+\section{Experiments}
+\label{sec:experiments}
+
+\subsection{Experimental Setup}
+\paragraph{Continual Self-Improvement Benchmark.}
+We construct a 3-task sequential verifiable reasoning benchmark spanning three distinct cognitive domains plus an unseen fourth-modality OOD probe:
+\begin{enumerate}
+    \item \textbf{Task 1 --- Countdown-3 (Symbolic Search):} Given 3 integers in $[2, 15]$ and a reachable target in $[5, 120]$, synthesize a valid arithmetic expression using $+, -, \times, /$ (exact programmatic verifier).
+    \item \textbf{Task 2 --- GSM8K (Math Word Problems):} Multi-step grade-school arithmetic \citep{cobbe2021gsm8k} with exact numerical verification.
+    \item \textbf{Task 3 --- ARC-Challenge (Science Reasoning):} Grade-school science multiple-choice questions \citep{clark2018arc} with exact boxed-letter verification.
+    \item \textbf{Unseen OOD Probe --- MBPP (Python Coding):} Never trained on; evaluated via isolated subprocess execution of unit tests \citep{austin2021mbpp} to measure out-of-distribution capability retention, entropy stability, and KL drift from the base model.
+\end{enumerate}
+
+\paragraph{Models, Matched Budgets, and Baselines.}
+We evaluate three open-weight models across two architecture families and two parameter scales: \texttt{Qwen2.5-1.5B-Instruct} ($\eta = 10^{-5}$), \texttt{Qwen2.5-3B-Instruct} ($\eta = 3\times 10^{-6}$), and \texttt{Llama-3.2-3B-Instruct} ($\eta = 3\times 10^{-6}$, plus a high-LR $\eta = 10^{-5}$ stress test in Section~\ref{sec:reverse}). Every method trains in full-parameter BF16 with AdamW (weight decay $0.01$, gradient clip $1.0$) for a single training run (seed $42$) under a \textbf{strictly matched training rollout budget}: $50$ gradient steps per task ($150$ sequential steps total), $B=8$ prompts $\times$ $G=8$ rollouts $= 64$ rollouts/step ($9{,}600$ total training rollouts per continual run, max $256$ new tokens, $T=0.9$, $p=0.95$). We compare: (i) \textbf{\grpo{}} (unconstrained on-policy \grpo{}), (ii) \textbf{\grpokl{}} (\grpo{} with unbiased $k_3$ KL penalty; \citealp{schulman2020approximating}; $\beta=0.04$, anchored to $\pi_{t-1}$ at each task boundary), (iii) \textbf{\grpoent{}} (additive entropy bonus $\alpha=0.01$), (iv) \textbf{\lipg{}} (ours, zero hyperparameters, zero reference model), and (v) \textbf{\lipgkl{}} (combining \lipg{} with $\beta=0.04$), plus three structural ablations (\textbf{\gipg{}}, \textbf{\lipgones{}}, \textbf{\lipglate{}}).
+
+\paragraph{Evaluation Metrics and Uncertainty Quantification.}
+At four checkpoints (\texttt{Base}, \texttt{After T1}, \texttt{After T2}, \texttt{After T3}), we evaluate $128$ held-out test prompts per task with $k=8$ sampled rollouts/prompt ($T=0.8$, $p=0.95$; $1{,}024$ generations/task/checkpoint). We report:
+\begin{itemize}
+    \item \textbf{ACC@1 / ACC@8:} Final 3-task average Pass@1 and Pass@8 after Task~3.
+    \item \textbf{BWT@1:} Backward transfer $\frac{1}{2}\big[(R_{3,1} - R_{1,1}) + (R_{3,2} - R_{2,2})\big]$ in percentage points (pp); positive values indicate zero forgetting and positive retroactive transfer.
+    \item \textbf{OOD Retention:} Unseen MBPP Pass@1, Pass@8, token entropy $H$, and forward KL drift $\KL(\pi_\theta \| \pi_{\mathrm{base}})$.
+    \item \textbf{Statistical Inference:} Exact paired prompt-level stratified bootstrap 95\% confidence intervals ($B = 10{,}000$, seed \texttt{20261212}) computed directly from saved per-prompt correctness counts (capturing prompt-level evaluation uncertainty for the single training seed per configuration).
+\end{itemize}
+All table entries are rounded consistently via round-half-up directly from \texttt{formal\_results.json}.
+
+\subsection{Main Continual Self-Improvement Results Across Three Models}
+\label{sec:main_results}
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Main 3-task continual self-improvement results across 3 models and 2 architecture families} (Countdown-3 $\to$ GSM8K $\to$ ARC-Challenge, unseen OOD probe: MBPP). Evaluated after Task~3 on 128 held-out prompts/task ($k=8$). Best value per model block in \textbf{bold} (for MBPP $H$, bold denotes closest to Base entropy; for MBPP KL, bold denotes lowest non-Base drift). \lipg{} achieves the highest 3-task average Pass@1 on 3/3 models without any reference model or regularization hyperparameter.}
+\label{tab:main}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccccccc}
+\toprule
+\textbf{Model} & \textbf{Method} & \textbf{CD-3} & \textbf{GSM8K} & \textbf{ARC} & \textbf{ACC@1} & \textbf{ACC@8} & \textbf{BWT@1} & \textbf{MBPP} & \textbf{MBPP} \\
+ & & \small{P@1 / P@8} & \small{P@1 / P@8} & \small{P@1 / P@8} & \small{(\%)} & \small{(\%)} & \small{(pp)} & \small{P@1 / P@8} & \small{$H$ / KL} \\
+\midrule
+\texttt{Qwen2.5-1.5B} & Base & 4.5 / 27.3 & 40.3 / 73.4 & 72.9 / 85.9 & 39.26 & 62.24 & --- & 38.2 / 69.5 & 0.56 / 0.000 \\
+($\eta=10^{-5}$) & \grpo{} & 9.1 / 37.5 & \textbf{63.6} / 87.5 & 76.9 / 80.5 & 49.84 & 68.49 & $-9.23$ & 41.1 / 67.2 & 0.35 / 0.038 \\
+ & \grpoent{} & 0.0 / 0.0 & 0.8 / 3.9 & 71.8 / \textbf{85.9} & 24.19 & 29.95 & $-14.75$ & 14.3 / 39.8 & 1.29 / 7.943 \\
+ & \grpokl{} & 23.1 / 77.3 & 59.2 / \textbf{91.4} & 77.3 / \textbf{85.9} & 53.19 & 84.90 & $-0.05$ & \textbf{41.6} / 69.5 & 0.53 / 0.032 \\
+ & \textbf{\lipg{} (Ours)} & \textbf{34.6} / 65.6 & 63.3 / 89.1 & \textbf{80.0} / 83.6 & \textbf{59.28} & 79.43 & \textbf{+0.98} & 40.3 / \textbf{70.3} & \textbf{0.54} / 0.079 \\
+ & \textbf{\lipgkl{}} & 34.4 / \textbf{89.1} & 58.1 / 88.3 & 77.8 / 82.8 & 56.77 & \textbf{86.72} & $+0.59$ & 39.1 / \textbf{70.3} & 0.59 / \textbf{0.016} \\
+\midrule
+\texttt{Qwen2.5-3B} & Base & 11.5 / 39.1 & 32.7 / 60.9 & 82.4 / 86.7 & 42.22 & 62.24 & --- & 51.2 / 77.3 & 0.55 / 0.000 \\
+($\eta=3{\times}10^{-6}$) & \grpo{} & 30.3 / 78.1 & 33.8 / 68.8 & 71.5 / \textbf{92.2} & 45.18 & 79.69 & $+0.00$ & 50.9 / 80.5 & 0.85 / 0.471 \\
+ & \grpokl{} & 23.2 / 66.4 & 35.3 / 66.4 & 81.0 / 89.8 & 46.48 & 74.22 & $+2.69$ & \textbf{52.2} / \textbf{82.8} & 0.79 / 0.460 \\
+ & \textbf{\lipg{} (Ours)} & \textbf{35.3} / \textbf{85.2} & \textbf{45.2} / \textbf{77.3} & \textbf{84.4} / 85.9 & \textbf{54.95} & \textbf{82.81} & \textbf{+3.22} & 50.3 / 75.8 & \textbf{0.49} / \textbf{0.060} \\
+\midrule
+\texttt{Llama-3.2-3B} & Base & 3.2 / 21.9 & 66.8 / 86.7 & 63.4 / 86.7 & 44.47 & 65.10 & --- & 31.3 / 68.8 & 0.62 / 0.000 \\
+($\eta=3{\times}10^{-6}$) & \grpo{} & 27.9 / 75.8 & 69.0 / 91.4 & 71.1 / 89.8 & 55.99 & 85.68 & $-0.24$ & 30.8 / 68.8 & \textbf{0.61} / 0.012 \\
+ & \grpokl{} & 22.5 / 67.2 & \textbf{69.2} / \textbf{93.0} & \textbf{73.4} / \textbf{90.6} & 55.05 & 83.59 & \textbf{+2.44} & 31.4 / \textbf{70.3} & 0.66 / 0.007 \\
+ & \textbf{\lipg{} (Ours)} & \textbf{42.9} / \textbf{86.7} & \textbf{69.2} / 92.2 & 71.6 / 86.7 & \textbf{61.23} & \textbf{88.54} & $-0.15$ & \textbf{33.8} / 68.8 & 0.63 / \textbf{0.005} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig2_continual_trajectories.pdf}
+\caption{\textbf{Continual learning dynamics on \texttt{Qwen2.5-1.5B-Instruct}.} \textbf{(a)} Task~1 (Countdown-3) Pass@1 across sequential tasks: \grpo{} forgets $-19.5$~pp ($28.6\% \to 9.1\%$) and \grpoent{} collapses to $0.0\%$, while \lipg{} exhibits positive backward transfer ($33.8\% \to 34.6\%$). \textbf{(b)} Unseen OOD MBPP entropy: \grpo{} collapses ($0.56 \to 0.35$) and \grpoent{} explodes ($H=3.40$), while \lipg{} stays isothermal ($0.56 \to 0.54$). \textbf{(c)} Stability--plasticity frontier across all 8 methods.}
+\label{fig:trajectories}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig3_multimodel_bars.pdf}
+\caption{\textbf{Multi-scale and cross-family continual self-improvement.} \lipg{} outperforms both \grpo{} and \grpokl{} on 3-task average Pass@1 across all three models (\textbf{+5.24 to +9.77~pp} over \grpo{}; \textbf{+6.09 to +8.46~pp} over \grpokl{}), while achieving the highest Pass@8 on both 3B models.}
+\label{fig:multimodel}
+\end{figure}
+
+Table~\ref{tab:main} and Figures~\ref{fig:trajectories}--\ref{fig:multimodel} present the main continual self-improvement results. Three findings stand out:
+
+\paragraph{1. \lipg{} sweeps all three models across both families.}
+On \texttt{Qwen2.5-1.5B}, \lipg{} reaches \textbf{59.28\%} ACC@1, outperforming \grpo{} by \textbf{+9.44~pp} (95\% CI $[+7.19, +11.75]$) and \grpokl{} by \textbf{+6.09~pp} ($[+3.45, +8.72]$), while turning $-9.23$~pp catastrophic forgetting into \textbf{+0.98~pp} positive backward transfer (paired BWT@1 gain \textbf{+10.21~pp}, $[+6.93, +13.53]$). On \texttt{Qwen2.5-3B}, \lipg{} reaches \textbf{54.95\%} ACC@1, beating \grpo{} by \textbf{+9.77~pp} ($[+7.03, +12.50]$) and \grpokl{} by \textbf{+8.46~pp} ($[+6.32, +10.61]$), with \textbf{+3.22~pp} positive BWT@1 and \textbf{82.81\%} ACC@8 (+8.59~pp over \grpokl{}, $[+4.69, +12.50]$). On \texttt{Llama-3.2-3B}, \lipg{} reaches \textbf{61.23\%} ACC@1, beating \grpo{} by \textbf{+5.24~pp} ($[+3.29, +7.26]$) and \grpokl{} by \textbf{+6.18~pp} ($[+4.30, +8.04]$), and achieving the highest ACC@8 (\textbf{88.54\%}, +4.95~pp over \grpokl{}, $[+1.82, +8.07]$).
+
+\paragraph{2. Why \grpokl{} throttles plasticity and \grpoent{} explodes.}
+On \texttt{Qwen2.5-1.5B}, \grpoent{} ($\alpha=0.01$) suffers catastrophic entropy blow-up ($H$ rises to $6.24$ on Countdown-3 and $3.95$ on GSM8K after Task~2), collapsing ACC@1 to $24.19\%$ and OOD MBPP to $14.3\%$. Conversely, \grpokl{} curbs forgetting but systematically throttles Task~1 plasticity across all three models: Countdown-3 Pass@1 trails \lipg{} by $11.5$~pp on \texttt{Qwen2.5-1.5B}, $12.1$~pp on \texttt{Qwen2.5-3B}, and $20.4$~pp on \texttt{Llama-3.2-3B}. By removing only the 1D entropy-gradient direction per layer rather than penalizing all parameter updates isotropically, \lipg{} achieves high plasticity \emph{and} strong retention simultaneously.
+
+\paragraph{3. Unseen OOD isothermal stability and KL suppression.}
+On the never-trained MBPP coding benchmark, \lipg{} keeps token entropy close to base across all three models ($0.56 \to 0.54$ on \texttt{Qwen2.5-1.5B}, $0.55 \to 0.49$ on \texttt{Qwen2.5-3B}, and $0.62 \to 0.63$ on \texttt{Llama-3.2-3B}), whereas \grpo{} collapses OOD entropy to $0.35$ on \texttt{Qwen2.5-1.5B} and inflates it to $0.85$ with $\KL = 0.471$ on \texttt{Qwen2.5-3B}. On both 3B models, \lipg{} cuts unseen MBPP KL drift by \textbf{7.9$\times$} (\texttt{Qwen2.5-3B}: $0.060$ vs.\ $0.471$) and \textbf{2.4$\times$} (\texttt{Llama-3.2-3B}: $0.005$ vs.\ $0.012$).
+
+\subsection{Ablation Study: Isolating Every Component of \lipg{}}
+\label{sec:ablations}
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Component ablation study on \texttt{Qwen2.5-1.5B-Instruct}} (same 3-task sequence and matched $9{,}600$-rollout training budget). Best value per column in \textbf{bold} (for MBPP $H$, closest to Base $0.56$; for MBPP KL, lowest drift). Every design decision in \lipg{} (layer-wise granularity, two-sided projection, full-depth coverage) contributes significantly; adding KL anchoring (\lipgkl{}) further boosts Pass@8 and halves OOD KL drift.}
+\label{tab:ablations}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{Variant} & \textbf{Granularity} & \textbf{Sidedness} & \textbf{ACC@1 (\%)} & \textbf{ACC@8 (\%)} & \textbf{BWT@1 (pp)} & \textbf{MBPP P@1/P@8} & \textbf{MBPP $H$/KL} \\
+\midrule
+\textbf{\lipg{} (Ours)} & All layers & Two-sided & \textbf{59.28} & 79.43 & $+0.98$ & 40.3 / \textbf{70.3} & \textbf{0.54} / 0.079 \\
+\textbf{\lipgkl{}} & All layers + KL & Two-sided & 56.77 & \textbf{86.72} & $+0.59$ & 39.1 / \textbf{70.3} & 0.59 / \textbf{0.016} \\
+\gipg{} & Global (1 vec) & Two-sided & 54.39 & 79.43 & \textbf{+2.88} & 37.5 / 68.0 & 0.70 / 0.118 \\
+\lipglate{} & Late half only & Two-sided & 46.97 & 64.32 & $-18.65$ & 36.7 / 65.6 & 0.46 / 0.077 \\
+\lipgones{} & All layers & One-sided & 38.96 & 74.22 & $-7.03$ & 33.5 / 66.4 & 3.93 / 6.481 \\
+\midrule
+\grpokl{} & Ref.\ KL ($\beta{=}0.04$) & --- & 53.19 & 84.90 & $-0.05$ & \textbf{41.6} / 69.5 & 0.53 / 0.032 \\
+\grpo{} & None & --- & 49.84 & 68.49 & $-9.23$ & 41.1 / 67.2 & 0.35 / 0.038 \\
+\grpoent{} & Additive ($\alpha{=}0.01$) & --- & 24.19 & 29.95 & $-14.75$ & 14.3 / 39.8 & 1.29 / 7.943 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig4_ablations_reverse.pdf}
+\caption{\textbf{Ablation breakdown and reverse task-order invariance (\texttt{Qwen2.5-1.5B-Instruct}).} \textbf{(a)} Full 8-method ACC@1 comparison isolating layer-wise granularity, two-sidedness, and full-depth projection. \textbf{(b)} Under reverse task order (ARC $\to$ GSM8K $\to$ Countdown-3), \lipg{} outperforms \grpo{} on Pass@8 across every single task (+6.25~pp average) and flips BWT@1 from $-3.47$~pp to $+3.03$~pp.}
+\label{fig:ablations}
+\end{figure}
+
+Table~\ref{tab:ablations} and Figure~\ref{fig:ablations}(a) isolate each design choice of \lipg{}:
+\begin{itemize}
+    \item \textbf{Layer-Wise vs.\ Global (\lipg{} vs.\ \gipg{}):} Global projection improves over \grpo{} ($54.39\%$ vs.\ $49.84\%$) and \grpokl{} ($53.19\%$), confirming the value of iso-entropy projection itself, but trails \lipg{} by \textbf{$-4.88$~pp} (95\% CI $[+2.80, +7.03]$ for \lipg{} $-$ \gipg{}). As predicted by Theorem~\ref{thm:lipg}(4), \gipg{} allows ARC entropy to drift up to $1.36$ and underperforms on GSM8K ($57.4\%$ vs.\ $63.3\%$) and ARC ($72.0\%$ vs.\ $80.0\%$).
+    \item \textbf{Two-Sided vs.\ One-Sided (\lipg{} vs.\ \lipgones{}):} Blocking only entropy decrease ($\langle d, e \rangle > 0$) leaves large entropy-inflating steps unchecked; by Task~3, \lipgones{} blows up to $H \approx 4.3$ on GSM8K/ARC and $3.93$ on MBPP, collapsing ACC@1 to $38.96\%$. Two-sided projection is essential to stabilize the iso-entropy manifold.
+    \item \textbf{Full-Depth vs.\ Late-Half Only (\lipg{} vs.\ \lipglate{}):} Projecting only the late half of layers + final norm succeeds on Task~1 ($38.4\%$) but suffers $-18.65$~pp forgetting after Task~3 (Countdown-3 drops to $4.6\%$, ACC@1 $= 46.97\%$). Early-layer updates still induce representation shift that compounds across sequential tasks; projecting all layers closes this leak.
+    \item \textbf{Complementarity with KL (\lipgkl{}):} Adding \lipg{} to \grpokl{} boosts ACC@1 by \textbf{+3.58~pp} ($[+1.63, +5.53]$), achieves the highest overall ACC@8 (\textbf{86.72\%}, including \textbf{89.1\%} on Countdown-3), and cuts OOD MBPP KL drift in half ($0.016$ vs.\ $0.032$).
+\end{itemize}
+
+\subsection{Reverse Task Order and High-LR Stress Test}
+\label{sec:reverse}
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Reverse task order (ARC $\to$ GSM8K $\to$ Countdown-3) on \texttt{Qwen2.5-1.5B} and high-LR ($\eta=10^{-5}$) stress test on \texttt{Llama-3.2-3B}.} All evaluated variants are reported non-selectively. For MBPP $H$, bold denotes closest to Base ($0.56$ on \texttt{Qwen2.5-1.5B}, $0.62$ on \texttt{Llama-3.2-3B}).}
+\label{tab:reverse}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llccccccc}
+\toprule
+\textbf{Setting} & \textbf{Method} & \textbf{T1} & \textbf{T2} & \textbf{T3} & \textbf{ACC@1 / @8} & \textbf{BWT@1} & \textbf{MBPP} & \textbf{MBPP} \\
+ & & \small{P@1 / P@8} & \small{P@1 / P@8} & \small{P@1 / P@8} & \small{(\%)} & \small{(pp)} & \small{P@1 / P@8} & \small{$H$ / KL} \\
+\midrule
+\texttt{Qwen2.5-1.5B} & \grpo{} & 72.2 / 74.2 & 58.3 / 84.4 & \textbf{57.7} / 75.0 & \textbf{62.73} / 77.86 & $-3.47$ & \textbf{41.9} / \textbf{67.2} & 0.34 / 0.023 \\
+(Reverse Order) & \textbf{\lipg{}} & \textbf{77.2} / \textbf{81.3} & \textbf{63.4} / \textbf{90.6} & 34.2 / \textbf{80.5} & 58.24 / \textbf{84.11} & \textbf{+3.03} & 35.5 / 64.8 & \textbf{0.58} / \textbf{0.018} \\
+\midrule
+\texttt{Llama-3.2-3B} & \grpo{} & \textbf{45.2} / \textbf{46.1} & 39.9 / 70.3 & 73.7 / 78.1 & \textbf{52.96} / \textbf{64.84} & \textbf{$-$5.71} & 14.9 / 32.0 & \textbf{0.41} / 5.062 \\
+(High-LR $10^{-5}$) & \grpokl{} & 20.7 / 21.9 & \textbf{53.3} / \textbf{82.8} & 72.7 / 83.6 & 48.89 / 62.76 & $-13.43$ & 29.3 / 63.3 & 2.54 / 0.939 \\
+ & \textbf{\lipg{}} & 16.9 / 23.4 & 13.9 / 29.7 & \textbf{75.0} / 75.8 & 35.25 / 42.97 & $-23.78$ & \textbf{32.4} / \textbf{65.6} & 0.39 / 0.408 \\
+ & \textbf{\lipgkl{}} & 22.0 / 36.7 & 16.4 / 56.3 & 69.1 / \textbf{85.2} & 35.84 / 59.38 & $-10.50$ & 27.1 / 60.9 & 0.78 / \textbf{0.189} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+To probe boundary conditions transparently, Table~\ref{tab:reverse} reports two additional regimes:
+\begin{enumerate}
+    \item \textbf{Reverse Task Order (ARC $\to$ GSM8K $\to$ Countdown-3, Figure~\ref{fig:ablations}b):} Under \grpo{}, training on ARC collapses its entropy to $H=0.11$, and subsequent Countdown-3 training collapses Countdown-3 entropy to $H=0.11$, causing forgetting on both prior tasks (ARC $75.2 \to 72.2\%$, GSM8K $62.2 \to 58.3\%$; BWT@1 $= -3.47$~pp) and lowering Pass@8 on every task (ACC@8 $= 77.86\%$). In contrast, \lipg{} achieves \textbf{+3.03~pp} positive BWT@1 (paired gain \textbf{+6.49~pp}, 95\% CI $[+3.22, +10.06]$), retains +5.0~pp higher ARC and +5.1~pp higher GSM8K Pass@1, and wins Pass@8 on all three tasks (\textbf{84.11\%} vs.\ $77.86\%$, \textbf{+6.25~pp}, $[+2.60, +10.16]$). Because \grpo{} collapses entropy to $H=0.11$ on the \emph{final} task (with no subsequent task to expose the resulting plasticity loss), \grpo{} attains higher single-sample Pass@1 on T3 ($57.7\%$ vs.\ $34.2\%$) and edges \lipg{} on MBPP Pass@1/Pass@8 ($41.9\%/67.2\%$ vs.\ $35.5\%/64.8\%$), at the direct expense of T3 Pass@8 ($75.0\%$ vs.\ $80.5\%$), T1/T2 retention, and OOD entropy stability ($H=0.34$ vs.\ $0.58$).
+    \item \textbf{High-LR Stress Regime ($\eta = 10^{-5}$ on full-parameter \texttt{Llama-3.2-3B}):} At $3.3\times$ the appropriate 3B learning rate, all full-parameter RLVR methods destabilize on GSM8K (even unconstrained \grpo{} regresses from $66.8\%$ base to $50.4\%$ after T2 and $39.9\%$ after T3 with $\KL = 4.81$--$6.09$). \lipg{}'s larger in-distribution degradation at $\eta=10^{-5}$ reflects breakdown of the first-order tangent-space approximation ($O(\eta^2)$ curvature drift when steps are excessively large). Notably, even in this unstable regime, \lipg{} cuts unseen OOD MBPP KL drift by \textbf{12.4$\times$} ($0.408$ vs.\ $5.062$) and preserves MBPP Pass@1/Pass@8 at $32.4\%/65.6\%$ vs.\ \grpo{}'s catastrophic collapse to $14.9\%/32.0\%$, while \lipgkl{} cuts OOD KL drift by $26.8\times$ ($0.189$). Once $\eta$ is properly scaled to $3\times 10^{-6}$ (Table~\ref{tab:main}), \lipg{} outperforms all baselines on 3-task ACC@1, ACC@8, Task-1 retention, and unseen MBPP Pass@1 and KL drift.
+\end{enumerate}
+
+\section{Limitations and Conclusion}
+\label{sec:conclusion}
+
+\paragraph{Limitations.}
+First, computing the exact fixed-prefix token-level entropy gradient $e_t$ requires one additional backward pass per optimization step, increasing wall-clock time by $\sim 4$--$39\%$ (mean $\sim 20\%$) on GB300 GPUs relative to unconstrained \grpo{}, while saving $100\%$ of the reference-model VRAM required by \grpokl{}. Second, our projection is applied in the Euclidean parameter metric prior to AdamW's diagonal second-moment preconditioning; extending \lipg{} to the AdamW-preconditioned metric $\langle d_t, v_t^{-1/2} e_t \rangle = 0$ is a promising direction for future work. Third, each continual RLVR configuration was executed with a single training seed (with statistical uncertainty quantified via $B=10{,}000$ paired prompt-level bootstrap CIs across $1{,}024$ evaluation generations per task); multi-seed training replication, scaling to 7B--32B continual RLVR runs, and longer 5--10 task streams remain important future work.
+
+\paragraph{Conclusion.}
+We identified a depth-amplified, domain-invariant mode-sharpening cone in transformer entropy gradients, grounded it in the Radial Logit-Variance Law, and showed how it drives first-order cross-task entropy spillover during continual RLVR. Our zero-hyperparameter algorithm, \textbf{Layer-Wise Isothermal Policy Gradients (\lipg{})}, projects each layer's policy gradient onto its exact iso-entropy tangent space, achieving $+5.24$ to $+9.77$~pp gains in 3-task continual self-improvement over standard \grpo{} and $+6.09$ to $+8.46$~pp over KL-regularized \grpo{} across three models and two architecture families without replay data or a reference checkpoint.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\clearpage
+\appendix
+
+\section{Complete Mathematical Proofs}
+\label{app:proofs}
+
+\subsection{Proof of Theorem~\ref{thm:radial} (Radial Logit-Variance Law)}
+\begin{proof}
+Let $z \in \R^{|\mathcal{V}|}$ be a fixed logit vector and $\pi_\alpha(v) = \exp(\alpha z_v) / Z(\alpha)$ where $Z(\alpha) = \sum_{u \in \mathcal{V}} \exp(\alpha z_u)$. The log-partition function satisfies $\frac{d}{d\alpha} \log Z(\alpha) = \E_{v \sim \pi_\alpha}[z_v] =: \mu_\alpha$ and $\frac{d^2}{d\alpha^2} \log Z(\alpha) = \Var_{v \sim \pi_\alpha}(z_v)$. Expressing the Shannon entropy in terms of $\log Z(\alpha)$ gives
+\[
+    H(\pi_\alpha)
+    = -\sum_{v \in \mathcal{V}} \pi_\alpha(v) \big(\alpha z_v - \log Z(\alpha)\big)
+    = \log Z(\alpha) - \alpha \mu_\alpha.
+\]
+Differentiating with respect to $\alpha$:
+\[
+    \frac{\partial H(\pi_\alpha)}{\partial \alpha}
+    = \frac{d}{d\alpha}\log Z(\alpha) - \mu_\alpha - \alpha \frac{d\mu_\alpha}{d\alpha}
+    = \mu_\alpha - \mu_\alpha - \alpha \Var_{v \sim \pi_\alpha}(z_v)
+    = -\alpha \Var_{v \sim \pi_\alpha}(z_v).
+\]
+Evaluating at $\alpha = 1$ yields $\left.\frac{\partial H(\pi_\alpha)}{\partial \alpha}\right|_{\alpha=1} = -\Var_{v \sim \pi_1}(z_v) \le 0$, with equality if and only if $z_v$ is constant on $\mathrm{supp}(\pi_1)$ (i.e., $\pi_1$ is uniform). In a pre-norm transformer with bias-free unembedding head $z = W_U (\mathrm{RMSNorm}(h) \odot w_{\mathrm{norm}})$, scaling $w_{\mathrm{norm}} \mapsto \alpha w_{\mathrm{norm}}$ scales $z \mapsto \alpha z$ identically for every token and every domain while keeping the fixed prefix distribution $\pi_{\theta_t}$ unchanged. By Euler's homogeneous function theorem applied to the fixed-prefix conditional entropy $\bar{H}_{\mathcal{T}}(\theta \mid \theta_t)$ at $\theta = \theta_t$,
+\[
+    \langle w_{\mathrm{norm}}, e_{\mathcal{T}}^{\mathrm{norm}} \rangle
+    = \left.\frac{\partial \bar{H}_{\mathcal{T}}(\alpha w_{\mathrm{norm}} \mid \theta_t)}{\partial \alpha}\right|_{\alpha=1}
+    = -\E_{x \sim \mathcal{T},\, y \sim \pi_{\theta_t}}\!\left[\frac{1}{|y|}\sum_{s=1}^{|y|} \Var_{v \sim \pi_1}(z_{s,v})\right] < 0,
+\]
+showing that for every non-degenerate domain $\mathcal{T}$, the projection of $e_{\mathcal{T}}^{\mathrm{norm}}$ onto the radial unit vector $\hat{w} = w_{\mathrm{norm}} / \|w_{\mathrm{norm}}\|_2$ is strictly negative. Hence all domains share the open half-space $\{u : \langle u, -\hat{w} \rangle > 0\}$, forming a domain-invariant mode-sharpening cone.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:spillover} (Cross-Task First-Order Entropy-Spillover Law)}
+\begin{proof}
+By Taylor's theorem for the $C^2$-smooth conditional functional $\bar{H}_{\mathcal{T}_j}(\cdot \mid \theta_t)$ around $\theta_t$ with step $\Delta\theta = -\eta d_k$:
+\[
+    \Delta \bar{H}_{\mathcal{T}_j}
+    = \bar{H}_{\mathcal{T}_j}(\theta_t - \eta d_k \mid \theta_t) - \bar{H}_{\mathcal{T}_j}(\theta_t \mid \theta_t)
+    = -\eta \langle d_k, e_j \rangle + O(\eta^2)
+    = -\eta \sum_{\ell=1}^M \langle d_k^{(\ell)}, e_j^{(\ell)} \rangle + O(\eta^2).
+\]
+For each layer group $\ell \in \mathcal{L}_+$ (where $\|e_k^{(\ell)}\|_2 > 0$), decompose $e_j^{(\ell)}$ orthogonally along $e_k^{(\ell)}$:
+\[
+    e_j^{(\ell)} = \frac{\langle e_j^{(\ell)}, e_k^{(\ell)} \rangle}{\|e_k^{(\ell)}\|_2^2}\, e_k^{(\ell)} + e_{j\perp k}^{(\ell)}
+    = \rho_{jk}^{(\ell)} \frac{\|e_j^{(\ell)}\|_2}{\|e_k^{(\ell)}\|_2}\, e_k^{(\ell)} + e_{j\perp k}^{(\ell)},
+\]
+where $\langle e_{j\perp k}^{(\ell)}, e_k^{(\ell)} \rangle = 0$ and $\rho_{jk}^{(\ell)} = \cos(e_j^{(\ell)}, e_k^{(\ell)})$. Substituting this decomposition into the sum over $\mathcal{L}_+$ and keeping $\ell \notin \mathcal{L}_+$ separate yields \eqref{eq:spillover}. For any layer $\ell \in \mathcal{L}_+$ where $\rho_{jk}^{(\ell)} > 0$ and standard RLVR decreases task-$\mathcal{T}_k$ conditional entropy ($\langle d_k^{(\ell)}, e_k^{(\ell)} \rangle > 0$), the shared-cone term $-\eta \rho_{jk}^{(\ell)} \frac{\|e_j^{(\ell)}\|_2}{\|e_k^{(\ell)}\|_2} \langle d_k^{(\ell)}, e_k^{(\ell)} \rangle$ is strictly negative.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:lipg} (Properties of \lipg{})}
+\begin{proof}
+For each layer group $\ell \in \mathcal{L}_+$ (where $\|e_t^{(\ell)}\|_2 > 0$), define the orthogonal projector $P_\ell^\perp = I - \hat{e}_t^{(\ell)} (\hat{e}_t^{(\ell)})^\top$ where $\hat{e}_t^{(\ell)} = e_t^{(\ell)} / \|e_t^{(\ell)}\|_2$; for $\ell \notin \mathcal{L}_+$, $P_\ell^\perp = I$. By \eqref{eq:lipg} (with $\epsilon \to 0^+$), $d_t^{(\ell),\,\text{\lipg{}}} = P_\ell^\perp d_t^{(\ell)}$.
+\begin{enumerate}
+    \item \emph{Conditional isothermal invariance:} Since $P_\ell^\perp e_t^{(\ell)} = 0$ for every $\ell \in \mathcal{L}_+$ and $e_t^{(\ell)} = 0$ for $\ell \notin \mathcal{L}_+$,
+    \[
+        \langle d_t^{\text{\lipg{}}}, e_t \rangle = \sum_{\ell=1}^M \langle P_\ell^\perp d_t^{(\ell)}, e_t^{(\ell)} \rangle = 0,
+    \]
+    so by Taylor expansion $\Delta \bar{H}_{\mathcal{T}_k} = -\eta \langle d_t^{\text{\lipg{}}}, e_t \rangle + O(\eta^2) = O(\eta^2)$.
+    \item \emph{First-order descent on empirical policy-gradient loss:} Because $P_\ell^\perp$ is symmetric and idempotent ($(P_\ell^\perp)^2 = P_\ell^\perp$),
+    \begin{align*}
+        \langle d_t^{\text{\lipg{}}}, d_t \rangle
+        &= \sum_{\ell=1}^M \|P_\ell^\perp d_t^{(\ell)}\|_2^2
+         = \sum_{\ell \in \mathcal{L}_+} \left(\|d_t^{(\ell)}\|_2^2 - \langle d_t^{(\ell)}, \hat{e}_t^{(\ell)} \rangle^2\right)
+           + \sum_{\ell \notin \mathcal{L}_+} \|d_t^{(\ell)}\|_2^2 \\
+        &= \sum_{\ell \in \mathcal{L}_+} \|d_t^{(\ell)}\|_2^2 \sin^2 \phi_\ell + \sum_{\ell \notin \mathcal{L}_+} \|d_t^{(\ell)}\|_2^2 \ge 0.
+    \end{align*}
+    Thus $-\eta d_t^{\text{\lipg{}}}$ is a first-order descent direction for $\mathcal{L}_{\mathrm{PG}}$ whenever $\sin\phi_\ell > 0$ at some layer $\ell \in \mathcal{L}_+$ or $d_t^{(\ell)} \ne 0$ for some $\ell \notin \mathcal{L}_+$.
+    \item \emph{Scale invariance:} Linearity of $P_\ell^\perp$ gives $P_\ell^\perp (c d_t^{(\ell)}) = c\, P_\ell^\perp d_t^{(\ell)}$ for all $c > 0$.
+    \item \emph{Strict decoupling over global projection:} Under \lipg{}, $\langle d_t^{(\ell),\,\text{\lipg{}}}, e_t^{(\ell)} \rangle = 0$ for every $\ell \in \mathcal{L}_+$, so the shared-cone sum in \eqref{eq:spillover} is identically $0$ for arbitrary depth-dependent weights $w_\ell := \rho_{jk}^{(\ell)} \|e_j^{(\ell)}\|_2 / \|e_t^{(\ell)}\|_2$. Under global projection \gipg{}, $d_t^{\text{\gipg{}}} = d_t - \frac{\langle d_t, e_t \rangle}{\|e_t\|_2^2} e_t$ satisfies only $\sum_{\ell \in \mathcal{L}_+} \langle d_t^{(\ell),\,\text{\gipg{}}}, e_t^{(\ell)} \rangle = 0$. Whenever $w_\ell$ is non-constant across $\ell \in \mathcal{L}_+$, $\sum_{\ell \in \mathcal{L}_+} w_\ell \langle d_t^{(\ell),\,\text{\gipg{}}}, e_t^{(\ell)} \rangle \ne 0$ generically. \qedhere
+\end{enumerate}
+\end{proof}
+
+\section{Extended Experimental Details and Reproducibility}
+\label{app:repro}
+
+\paragraph{Hardware and Software.}
+All experiments were executed on a single 4$\times$NVIDIA GB300 node (284~GB HBM3e per GPU, CUDA~13.0, PyTorch~2.9.1, Transformers~5.3.0, Datasets~4.8.4) using BF16 precision and gradient checkpointing. No external replay buffers or proprietary APIs were used; all models and benchmarks are public on HuggingFace (\texttt{Qwen/Qwen2.5-1.5B-Instruct}, \texttt{Qwen/Qwen2.5-3B-Instruct}, \texttt{Qwen/Qwen2.5-7B-Instruct}, \texttt{unsloth/Llama-3.2-3B-Instruct}, \texttt{openai/gsm8k}, \texttt{allenai/ai2\_arc}, and \texttt{google-research-datasets/mbpp}).
+
+\paragraph{Complete Paired Bootstrap Confidence Intervals.}
+Table~\ref{tab:boot} summarizes all 14 paired prompt-level stratified bootstrap comparisons ($B = 10{,}000$, seed \texttt{20261212}) reported in the main text. Every primary comparison is statistically significant with 95\% CIs strictly excluding zero.
+
+\begin{table}[h]
+\centering
+\caption{\textbf{Exact paired prompt-level bootstrap 95\% confidence intervals ($B=10{,}000$).} All differences are in percentage points (pp).}
+\label{tab:boot}
+\small
+\begin{tabular}{llcc}
+\toprule
+\textbf{Model / Setting} & \textbf{Comparison (Metric)} & \textbf{Diff (pp)} & \textbf{95\% CI (pp)} \\
+\midrule
+\texttt{Qwen2.5-1.5B} & \lipg{} vs.\ \grpo{} (ACC@1) & $+9.44$ & $[+7.19, +11.75]$ \\
+\texttt{Qwen2.5-1.5B} & \lipg{} vs.\ \grpo{} (ACC@8) & $+10.94$ & $[+7.29, +14.58]$ \\
+\texttt{Qwen2.5-1.5B} & \lipg{} vs.\ \grpo{} (BWT@1) & $+10.21$ & $[+6.93, +13.53]$ \\
+\texttt{Qwen2.5-1.5B} & \lipg{} vs.\ \grpokl{} (ACC@1) & $+6.09$ & $[+3.45, +8.72]$ \\
+\texttt{Qwen2.5-1.5B} & \lipgkl{} vs.\ \grpokl{} (ACC@1) & $+3.58$ & $[+1.63, +5.53]$ \\
+\texttt{Qwen2.5-1.5B} & \lipg{} vs.\ \gipg{} (ACC@1) & $+4.88$ & $[+2.80, +7.03]$ \\
+\texttt{Qwen2.5-3B}   & \lipg{} vs.\ \grpo{} (ACC@1) & $+9.77$ & $[+7.03, +12.50]$ \\
+\texttt{Qwen2.5-3B}   & \lipg{} vs.\ \grpokl{} (ACC@1) & $+8.46$ & $[+6.32, +10.61]$ \\
+\texttt{Qwen2.5-3B}   & \lipg{} vs.\ \grpokl{} (ACC@8) & $+8.59$ & $[+4.69, +12.50]$ \\
+\texttt{Llama-3.2-3B} & \lipg{} vs.\ \grpo{} (ACC@1) & $+5.24$ & $[+3.29, +7.26]$ \\
+\texttt{Llama-3.2-3B} & \lipg{} vs.\ \grpokl{} (ACC@1) & $+6.18$ & $[+4.30, +8.04]$ \\
+\texttt{Llama-3.2-3B} & \lipg{} vs.\ \grpokl{} (ACC@8) & $+4.95$ & $[+1.82, +8.07]$ \\
+\texttt{Qwen2.5-1.5B} (Rev.) & \lipg{} vs.\ \grpo{} (BWT@1) & $+6.49$ & $[+3.22, +10.06]$ \\
+\texttt{Qwen2.5-1.5B} (Rev.) & \lipg{} vs.\ \grpo{} (ACC@8) & $+6.25$ & $[+2.60, +10.16]$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}

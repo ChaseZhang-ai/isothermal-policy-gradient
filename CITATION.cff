@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "Please cite the accompanying v01 manuscript and identify the artifact version used."
+title: "Isothermal Policy Gradients: Eliminating Cross-Task Mode-Sharpening Collapse in Continual LLM Self-Improvement"
+type: software
+authors:
+  - name: "RSI-Science Research Collective"
+repository-code: "https://github.com/ChaseZhang-ai/isothermal-policy-gradient"
+version: "paper-v01"
+date-released: "2026-12-14"
+preferred-citation:
+  type: unpublished
+  title: "Isothermal Policy Gradients: Eliminating Cross-Task Mode-Sharpening Collapse in Continual LLM Self-Improvement"
+  authors:
+    - name: "RSI-Science Research Collective"
+  year: 2026
+  notes: "Manuscript v01"
+  url: "https://github.com/ChaseZhang-ai/isothermal-policy-gradient/blob/main/paper/isothermal-policy-gradient-v01.pdf"
