@@ -16,6 +16,27 @@ class ArtifactTests(unittest.TestCase):
     def test_input_manifest(self):
         integrity()
 
+    def test_update_counts(self):
+        from updates import check_updates, from_logs, validate
+
+        rows = check_updates(ROOT / "data", archive=True)
+        self.assertEqual(len(rows), 60)
+        d = {"task_seq": ["arc"], "steps": 2,
+             "logs": {"t1_arc": [{"step": 0}, {"step": 1, "skipped": True}]}}
+        counts = list(from_logs("example", d))
+        self.assertEqual(validate(counts, {"example": d}), (2, 1, 1, 1))
+        with self.assertRaises(ValueError):
+            validate(counts * 2, {"example": d})
+        counts[0]["optimizer_updates"] = 2
+        with self.assertRaises(ValueError):
+            validate(counts, {"example": d})
+
+    def test_bar_label_rounding(self):
+        from tables import human
+
+        self.assertEqual(human(81.25, 1), "81.3")
+        self.assertEqual(human(55.05, 1), "55.1")
+
     def test_configurations(self):
         configs = catalogue()
         self.assertEqual(len(configs), 24)

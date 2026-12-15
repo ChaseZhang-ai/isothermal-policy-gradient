@@ -1,4 +1,4 @@
-# Evidence guide for manuscript v01
+# Evidence guide for the Isothermal Policy Gradients experiments
 
 [Home](../README.md) · [Paper](../paper/isothermal-policy-gradient-v01.pdf) · [GPU experiments](experiments.md)
 
@@ -11,6 +11,7 @@
 | Table 3 and Figure 4a | Eight Qwen2.5-1.5B forward configurations | `tables/table3_ablations.csv` |
 | Table 4 and Figure 4b | Two reverse runs and four high-rate Llama runs | `tables/table4_stress.csv` and the ablation plot |
 | Table 5 | Per-prompt counts for paired methods | `tables/table5_bootstrap.csv` and `formal_results.json` |
+| Appendix B | [Batch counts by run and task](../data/update_counts.csv) | [Consistency checks](../analysis/updates.py) and the console summary |
 
 The [analysis](../analysis/analyze.py) reconstructs the [reference file](../reference/formal_results.json). The [table exporter](../analysis/tables.py) independently checks all 40,960 counts (20 runs × 4 evaluation stages × 4 datasets × 128 prompts). The [paper comparison](../analysis/printed.py) checks 379 numeric entries at printed precision. All four plots matched their archived renderings in the tested environment.
 
@@ -42,4 +43,10 @@ The optional plot check uses Poppler's `pdftoppm` at a 1,100-pixel long edge. Fo
 
 Only one training seed was used per condition. The CPU path checks recorded cosines, entropy and KL summaries, evaluation counts and their aggregation. It cannot reconstruct full gradients, model weights or generated answers from these summaries. Recomputing them requires the [experiment code](experiments.md). Training diagnostics, host information and step logs are omitted from this release.
 
-The [original paper](../paper/isothermal-policy-gradient-v01.pdf) and numerical summaries are preserved. Analysis paths are relative, the projection is exposed as a reusable function, and the launch catalogue records the actual 50-step runs. The public evaluator adds bounded arithmetic parsing and isolated execution of MBPP answers. These changes can affect exact agreement on new rollouts.
+The [paper](../paper/isothermal-policy-gradient-v01.pdf) and the reference measurements use the same 24 experiments. The public evaluator adds bounded arithmetic parsing and isolated execution of MBPP answers. These changes can affect exact agreement on new rollouts.
+
+## What changed in paper-v01.1
+
+This release supplies the named byline, affiliations and correspondence address, corrects citations, and distinguishes empirical layer averages from a monotonic trend. It clarifies token weighting, the use of a frozen base model during evaluation, and the scope of the first-order projection result. The numerical table cells and all 24 JSON inputs are unchanged from the [earlier release](https://github.com/ChaseZhang-ai/isothermal-policy-gradient/tree/paper-v01). The plots use the same measurements. Legends were moved off the data, the entropy axis includes the full spike, and bar labels use half-up rounding.
+
+The new CSV is a summary of the original step records. For each run and task it counts the sampled batches and the batches marked as skipped, with the remainder reported as optimizer updates. Of 3,000 batches across 20 runs, 250 were skipped. The public files support checking the row arithmetic, task order and totals. The original step logs are excluded. A fresh sweep reconstructs its own counts from its logs in `build/reanalysis/update_counts.csv`.

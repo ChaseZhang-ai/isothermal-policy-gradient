@@ -24,11 +24,13 @@ for ref in (source / "figures").glob("*.pdf"):
 for ref in (source / "figures").glob("*.pdf"):
     shutil.copyfile(figures / ref.name, out / "figures" / ref.name)
 cmd = ["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error", tex.name]
-for i, step in enumerate((cmd, ["bibtex", tex.stem], cmd, cmd)):
+for i, step in enumerate((cmd, ["bibtex", tex.stem], cmd, cmd, cmd)):
     with (out / f"pass{i + 1}.log").open("w") as log:
         proc = subprocess.run(step, cwd=out, stdout=log, stderr=subprocess.STDOUT)
     if proc.returncode:
         raise SystemExit(f"Build failed. See {out}/pass{i + 1}.log")
 log = (out / (tex.stem + ".log")).read_text(errors="replace")
-require("There were undefined" not in log and "undefined citations" not in log, "Check citations")
+for issue in ("There were undefined", "undefined citations", "Rerun to get", "multiply defined",
+              "Missing character:", "Overfull \\hbox", "Overfull \\vbox"):
+    require(issue not in log, f"{issue} in {out}/{tex.stem}.log")
 print(out / (tex.stem + ".pdf"))

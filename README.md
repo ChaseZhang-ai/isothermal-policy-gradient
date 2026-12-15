@@ -1,8 +1,14 @@
 # Isothermal Policy Gradients
 
+*Eliminating Cross-Task Mode-Sharpening Collapse in Continual LLM Self-Improvement*
+
+**Zixin Jia** (Peking University) and **Huixuan Liang** (Tongji University)
+
+Correspondence to Zixin Jia · [zixinzenith@gmail.com](mailto:zixinzenith@gmail.com) · [Reproduction package](https://github.com/ChaseZhang-ai/isothermal-policy-gradient/releases/tag/paper-v01.1) · [CPU checks](https://github.com/ChaseZhang-ai/isothermal-policy-gradient/actions/workflows/reproduce.yml)
+
 **Can a model improve on a sequence of reasoning tasks without losing the ability to solve the first one?** On Qwen2.5-1.5B, projecting the policy gradient within each layer raised final three-task Pass@1 from **49.84% to 59.28%**. Reversing the task order changed the tradeoff. Retention improved, but mean Pass@1 fell.
 
-[**Read the v01 paper**](paper/isothermal-policy-gradient-v01.pdf) · [CPU reproduction](#cpu-reproduction) · [Results](#results) · [Figures](#figures) · [Training](docs/experiments.md) · [Evidence guide](docs/evidence.md) · [Citation](#citation)
+[**Read the paper**](paper/isothermal-policy-gradient-v01.pdf) · [CPU reproduction](#cpu-reproduction) · [Results](#results) · [Figures](#figures) · [Training](docs/experiments.md) · [Evidence guide](docs/evidence.md) · [Citation](#citation)
 
 [![Countdown retention, MBPP entropy, and the accuracy versus retention tradeoff on Qwen2.5-1.5B.](docs/fig2_continual_trajectories.png)](paper/figures/fig2_continual_trajectories.pdf)
 
@@ -13,11 +19,11 @@
 Use Linux and Python 3.14. The default path needs neither a GPU nor a model download. After the dependencies are installed it runs offline.
 
 ```bash
-git clone https://github.com/ChaseZhang-ai/isothermal-policy-gradient.git
+git clone --branch paper-v01.1 --depth 1 https://github.com/ChaseZhang-ai/isothermal-policy-gradient.git
 cd isothermal-policy-gradient
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.lock
+python -m pip install --only-binary=:all: -r requirements.lock
 python reproduce.py
 ```
 
@@ -32,6 +38,8 @@ A successful run ends with **CPU replay passed**. It verifies file hashes, evalu
 | Print the main L-IPG training command | `python experiments/run.py exp2_q15b_lipg` |
 
 For the training loop, a small offline PyTorch test, model IDs, and the complete sweep, see [GPU experiments](docs/experiments.md). The [evidence guide](docs/evidence.md) maps each table and figure to its inputs and explains exactly which quantities are recomputed.
+
+The [24 result files](data/) contain four gradient probes and 20 continual runs. The [update counts](data/update_counts.csv) distinguish 3,000 sampled batches from 2,750 optimizer updates. Batches with zero advantages were skipped. The CPU run checks these totals and rebuilds the statistics from archived measurements. It does not retrain the models.
 
 ## Results
 
@@ -69,7 +77,7 @@ Click a preview for the vector original. Figure 2 is shown above.
 
 ## Citation
 
-**RSI-Science Research Collective.** *Isothermal Policy Gradients: Eliminating Cross-Task Mode-Sharpening Collapse in Continual LLM Self-Improvement*. Manuscript v01, 2026.
+**Zixin Jia and Huixuan Liang.** *Isothermal Policy Gradients: Eliminating Cross-Task Mode-Sharpening Collapse in Continual LLM Self-Improvement*. 2026. Reproduction package `paper-v01.1`.
 
 [GitHub citation metadata](CITATION.cff) · [BibTeX](CITATION.bib) · [LaTeX](paper/isothermal-policy-gradient-v01.tex) · [Checksums](SHA256SUMS)
 

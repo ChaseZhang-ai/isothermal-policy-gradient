@@ -7,9 +7,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "analysis"))
-from common import ROOT, integrity, require
+from common import ROOT, emit, integrity, require
 from printed import check_tables
 from tables import tabulate
+from updates import check_updates
 
 
 def main():
@@ -25,11 +26,15 @@ def main():
         parser.error("Choose either --check or --fresh")
     integrity()
     if args.check:
+        check_updates(ROOT / "data", archive=True)
         return
     data = ROOT / ("build/fresh" if args.fresh else "data")
     out = ROOT / ("build/reanalysis" if args.fresh else "build")
     require(data.is_dir(), "Missing input directory. See docs/experiments.md")
     out.mkdir(parents=True, exist_ok=True)
+    counts = check_updates(data, archive=not args.fresh)
+    if args.fresh:
+        emit(out / "update_counts.csv", counts)
     env = dict(
         os.environ,
         IPG_INPUT=str(data),

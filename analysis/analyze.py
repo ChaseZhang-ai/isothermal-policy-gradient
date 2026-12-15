@@ -8,6 +8,7 @@ matplotlib.use("Agg")
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+from tables import human
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRATCH = Path(os.environ.get("IPG_INPUT", ROOT / "data"))
@@ -276,20 +277,20 @@ def main():
             linewidth=1.8,
             alpha=0.92,
         )
-    # Random-advantage control average across all 4 models
+    # Range of global controls across all four models.
     ctrl_vals = [d["summary_metrics"]["global_cross_domain_cos_grand"] for d in exp1.values()]
     ax1.axhline(0.0, color="#333333", linestyle="--", linewidth=0.9, alpha=0.6)
     ax1.axhspan(
         min(ctrl_vals), max(ctrl_vals), color="#BBBBBB", alpha=0.28, label="Random-adv. control range"
     )
-    ax1.set_xlabel("Normalized Transformer Depth ($\\ell / L$)")
+    ax1.set_xlabel("Normalized Transformer Depth (first to last block)")
     ax1.set_ylabel(
         "Mean Cross-Domain $\\cos(e_{\\mathcal{T}_i}^{(\\ell)}, e_{\\mathcal{T}_j}^{(\\ell)})$"
     )
     ax1.set_title("(a) Depth-Amplified Cross-Domain Mode-Sharpening Cone")
-    ax1.legend(loc="upper left", frameon=True, framealpha=0.92)
+    ax1.legend(loc="upper left", fontsize=7.4, labelspacing=0.25, frameon=False)
     ax1.grid(True, alpha=0.22)
-    ax1.set_ylim(-0.18, 0.65)
+    ax1.set_ylim(-0.18, 0.73)
 
     # Panel (b): 4x4 cross-domain cosine matrix for Qwen2.5-1.5B
     doms = ["countdown3", "gsm8k", "arc", "mbpp"]
@@ -361,14 +362,12 @@ def main():
     axes[1].set_ylabel("Unseen OOD (MBPP) Entropy (nats)")
     axes[1].set_title("(b) Unseen OOD Entropy Stability")
     axes[1].grid(True, alpha=0.22)
-    axes[1].set_ylim(0.0, 1.55)
+    peak = raw["q15b_grpo_ent"]["evals"]["after_t2"]["mbpp"]["entropy"]
+    ceiling = max(1.55, axes[1].dataLim.ymax * 1.17)
+    axes[1].set_ylim(0.0, ceiling)
     axes[1].annotate(
-        "GRPO+Ent\nH=3.40 (off-scale)",
-        xy=(2, 1.48),
-        xytext=(1.15, 1.28),
-        arrowprops=dict(arrowstyle="->", color=COLORS["grpo_ent"], lw=1.1),
-        fontsize=7.5,
-        color="#B27300",
+        f"GRPO+Ent  H={peak:.2f}", xy=(2, peak), xytext=(0, 6),
+        textcoords="offset points", ha="center", fontsize=7.5, color="#925B00"
     )
 
     # (c) 3-Task Avg Pass@1 vs BWT@1 Pareto across all 8 Qwen2.5-1.5B methods
@@ -453,7 +452,7 @@ def main():
             ax1.text(
                 b.get_x() + b.get_width() / 2,
                 h + 0.8,
-                f"{h:.1f}",
+                human(h, 1),
                 ha="center",
                 va="bottom",
                 fontsize=7.5,
@@ -462,9 +461,10 @@ def main():
     ax1.set_xticklabels(models)
     ax1.set_ylabel("Final 3-Task Avg Pass@1 (%)")
     ax1.set_title("(a) Continual Self-Improvement Across Scales & Families")
-    ax1.set_ylim(0, 70)
+    ax1.set_ylim(0, 80)
     ax1.grid(True, axis="y", alpha=0.22)
-    ax1.legend(loc="upper left", ncol=2, frameon=True, framealpha=0.9)
+    ax1.legend(loc="upper center", ncol=4, frameon=False, fontsize=7.7,
+               columnspacing=1.0, handlelength=1.2, handletextpad=0.45)
 
     # (b) 3-Task Avg Pass@8
     base_p8 = [
@@ -498,7 +498,7 @@ def main():
             ax2.text(
                 b.get_x() + b.get_width() / 2,
                 h + 0.8,
-                f"{h:.1f}",
+                human(h, 1),
                 ha="center",
                 va="bottom",
                 fontsize=7.5,
@@ -543,7 +543,7 @@ def main():
     ax1.set_yticklabels(abl_lbls)
     ax1.invert_yaxis()
     for b, v in zip(bars, vals_p1):
-        ax1.text(v + 0.7, b.get_y() + b.get_height() / 2, f"{v:.1f}%", va="center", fontsize=8.0)
+        ax1.text(v + 0.7, b.get_y() + b.get_height() / 2, human(v, 1) + "%", va="center", fontsize=8.0)
     ax1.set_xlabel("Final 3-Task Avg Pass@1 (%)")
     ax1.set_title("(a) Ablation Breakdown (Qwen2.5-1.5B)")
     ax1.set_xlim(0, 68)
@@ -592,7 +592,7 @@ def main():
             ax2.text(
                 b.get_x() + b.get_width() / 2,
                 h + 0.7,
-                f"{h:.1f}",
+                human(h, 1),
                 ha="center",
                 va="bottom",
                 fontsize=7.5,
