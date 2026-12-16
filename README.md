@@ -2,9 +2,13 @@
 
 *Eliminating Cross-Task Mode-Sharpening Collapse in Continual LLM Self-Improvement*
 
-**Zixin Jia** (Peking University) and **Huixuan Liang** (Tongji University)
+**Zixin Jia** (Peking University), **Huixuan Liang** (Tongji University), and **Chengzhu Zhang** (Independent Researcher)
 
-Correspondence to Zixin Jia · [zixinzenith@gmail.com](mailto:zixinzenith@gmail.com) · [Reproduction package](https://github.com/ChaseZhang-ai/isothermal-policy-gradient/releases/tag/paper-v01.1) · [CPU checks](https://github.com/ChaseZhang-ai/isothermal-policy-gradient/actions/workflows/reproduce.yml)
+**Corresponding author** · Chengzhu Zhang ([chase.z.zhang@gmail.com](mailto:chase.z.zhang@gmail.com))
+
+Chengzhu Zhang is a graduate of Central University of Finance and Economics.
+
+[Reproduction package](https://github.com/ChaseZhang-ai/isothermal-policy-gradient/releases/tag/paper-v01.2) · [CPU checks](https://github.com/ChaseZhang-ai/isothermal-policy-gradient/actions/workflows/reproduce.yml)
 
 **Can a model improve on a sequence of reasoning tasks without losing the ability to solve the first one?** On Qwen2.5-1.5B, projecting the policy gradient within each layer raised final three-task Pass@1 from **49.84% to 59.28%**. Reversing the task order changed the tradeoff. Retention improved, but mean Pass@1 fell.
 
@@ -19,7 +23,7 @@ Correspondence to Zixin Jia · [zixinzenith@gmail.com](mailto:zixinzenith@gmail.
 Use Linux and Python 3.14. The default path needs neither a GPU nor a model download. After the dependencies are installed it runs offline.
 
 ```bash
-git clone --branch paper-v01.1 --depth 1 https://github.com/ChaseZhang-ai/isothermal-policy-gradient.git
+git clone --branch paper-v01.2 --depth 1 https://github.com/ChaseZhang-ai/isothermal-policy-gradient.git
 cd isothermal-policy-gradient
 python3 -m venv .venv
 source .venv/bin/activate
@@ -77,7 +81,7 @@ Click a preview for the vector original. Figure 2 is shown above.
 
 ## Citation
 
-**Zixin Jia and Huixuan Liang.** *Isothermal Policy Gradients: Eliminating Cross-Task Mode-Sharpening Collapse in Continual LLM Self-Improvement*. 2026. Reproduction package `paper-v01.1`.
+**Zixin Jia, Huixuan Liang, and Chengzhu Zhang.** *Isothermal Policy Gradients: Eliminating Cross-Task Mode-Sharpening Collapse in Continual LLM Self-Improvement*. 2026. Reproduction package `paper-v01.2`.
 
 [GitHub citation metadata](CITATION.cff) · [BibTeX](CITATION.bib) · [LaTeX](paper/isothermal-policy-gradient-v01.tex) · [Checksums](SHA256SUMS)
 

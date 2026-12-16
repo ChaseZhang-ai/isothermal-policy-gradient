@@ -1,6 +1,6 @@
 # Scope and reuse
 
-This repository accompanies the manuscript by Zixin Jia and Huixuan Liang. The GitHub account hosts the materials for the authors. It provides the paper, figure files, numerical measurements, training code and a CPU analysis package for research verification. This release does not establish acceptance at any venue.
+This repository accompanies the manuscript by Zixin Jia, Huixuan Liang, and Chengzhu Zhang. Chengzhu Zhang is the corresponding author. The repository provides the paper, figure files, numerical measurements, training code and a CPU analysis package for research verification. This release does not establish acceptance at any venue.
 
 No additional software or content license is granted in this release. Please obtain permission from the respective rights holders for reuse beyond applicable permissions. Citation information is in [CITATION.cff](CITATION.cff).
 

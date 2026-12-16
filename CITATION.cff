@@ -1,18 +1,21 @@
 cff-version: 1.2.0
-message: "Please cite the manuscript by Zixin Jia and Huixuan Liang and identify the artifact version used."
+message: "Please cite the manuscript by Zixin Jia, Huixuan Liang, and Chengzhu Zhang. Include the version of the research artifact you used."
 title: "Isothermal Policy Gradients: Eliminating Cross-Task Mode-Sharpening Collapse in Continual LLM Self-Improvement"
 type: software
 authors:
   - family-names: "Jia"
     given-names: "Zixin"
     affiliation: "Peking University"
-    email: "zixinzenith@gmail.com"
   - family-names: "Liang"
     given-names: "Huixuan"
     affiliation: "Tongji University"
+  - family-names: "Zhang"
+    given-names: "Chengzhu"
+    affiliation: "Independent Researcher"
+    email: "chase.z.zhang@gmail.com"
 repository-code: "https://github.com/ChaseZhang-ai/isothermal-policy-gradient"
-version: "paper-v01.1"
-date-released: "2026-12-15"
+version: "paper-v01.2"
+date-released: "2026-12-16"
 preferred-citation:
   type: unpublished
   title: "Isothermal Policy Gradients: Eliminating Cross-Task Mode-Sharpening Collapse in Continual LLM Self-Improvement"
@@ -21,6 +24,8 @@ preferred-citation:
       given-names: "Zixin"
     - family-names: "Liang"
       given-names: "Huixuan"
+    - family-names: "Zhang"
+      given-names: "Chengzhu"
   year: 2026
-  notes: "Manuscript, artifact release paper-v01.1"
-  url: "https://github.com/ChaseZhang-ai/isothermal-policy-gradient/blob/paper-v01.1/paper/isothermal-policy-gradient-v01.pdf"
+  notes: "Manuscript, artifact release paper-v01.2"
+  url: "https://github.com/ChaseZhang-ai/isothermal-policy-gradient/blob/paper-v01.2/paper/isothermal-policy-gradient-v01.pdf"
