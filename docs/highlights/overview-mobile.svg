@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="552" viewBox="0 0 480 552" role="img" font-family="Arial, Helvetica, sans-serif">
+<title>+9.77 pp · Final mean Pass@1 gain over GRPO on Qwen2.5-3B · L-IPG minus GRPO  /  percentage points</title>
+<rect x="0" y="0" width="480" height="552" rx="16" fill="#102137"/>
+<rect x="30" y="39" width="5" height="9" rx="2" fill="#5ce5c2"/>
+<rect x="39" y="34" width="5" height="14" rx="2" fill="#5ce5c2"/>
+<rect x="48" y="29" width="5" height="19" rx="2" fill="#5ce5c2"/>
+<text x="68" y="47" font-size="16" font-weight="700" text-anchor="start" fill="#5ce5c2">CONTINUAL RL   /   L-IPG</text>
+<text x="28" y="128" font-size="65" font-weight="700" text-anchor="start" fill="#f7fbff">+9.77 pp</text>
+<text x="31" y="172" font-size="24" font-weight="700" text-anchor="start" fill="#f7fbff">Final mean Pass@1 gain</text>
+<text x="31" y="203" font-size="24" font-weight="700" text-anchor="start" fill="#f7fbff">over GRPO on Qwen2.5-3B</text>
+<text x="31" y="244" font-size="17" font-weight="400" text-anchor="start" fill="#bfd0e0">Three tasks  ·  Main order  ·  One seed</text>
+<path d="M30 267L450 267" stroke="#30455d" stroke-width="1"/>
+<g transform="translate(10 268)">
+<text x="20" y="40" font-size="19" font-weight="700" text-anchor="start" fill="#f7fbff">L-IPG minus GRPO  /  percentage points</text>
+<path d="M158 63L158 226" stroke="#30455d" stroke-width="1"/>
+<text x="158" y="249" font-size="16" font-weight="400" text-anchor="middle" fill="#bfd0e0">0</text>
+<path d="M238 63L238 226" stroke="#30455d" stroke-width="1"/>
+<text x="238" y="249" font-size="16" font-weight="400" text-anchor="middle" fill="#bfd0e0">4</text>
+<path d="M318 63L318 226" stroke="#30455d" stroke-width="1"/>
+<text x="318" y="249" font-size="16" font-weight="400" text-anchor="middle" fill="#bfd0e0">8</text>
+<path d="M398 63L398 226" stroke="#30455d" stroke-width="1"/>
+<text x="398" y="249" font-size="16" font-weight="400" text-anchor="middle" fill="#bfd0e0">12</text>
+<text x="20" y="95" font-size="17" font-weight="400" text-anchor="start" fill="#f7fbff">Qwen 1.5B</text>
+<path d="M301.8 90L393 90" stroke="#5ce5c2" stroke-width="3"/>
+<path d="M301.8 84L301.8 96" stroke="#5ce5c2" stroke-width="2"/>
+<path d="M393 84L393 96" stroke="#5ce5c2" stroke-width="2"/>
+<circle cx="346.8" cy="90" r="6" fill="#5ce5c2"/>
+<text x="346.8" y="77" font-size="16" font-weight="700" text-anchor="middle" fill="#f7fbff">+9.44</text>
+<text x="20" y="150" font-size="17" font-weight="400" text-anchor="start" fill="#f7fbff">Qwen 3B</text>
+<path d="M298.6 145L408 145" stroke="#5ce5c2" stroke-width="3"/>
+<path d="M298.6 139L298.6 151" stroke="#5ce5c2" stroke-width="2"/>
+<path d="M408 139L408 151" stroke="#5ce5c2" stroke-width="2"/>
+<circle cx="353.4" cy="145" r="6" fill="#5ce5c2"/>
+<text x="353.4" y="132" font-size="16" font-weight="700" text-anchor="middle" fill="#f7fbff">+9.77</text>
+<text x="20" y="205" font-size="17" font-weight="400" text-anchor="start" fill="#f7fbff">Llama 3B</text>
+<path d="M223.8 200L303.2 200" stroke="#5ce5c2" stroke-width="3"/>
+<path d="M223.8 194L223.8 206" stroke="#5ce5c2" stroke-width="2"/>
+<path d="M303.2 194L303.2 206" stroke="#5ce5c2" stroke-width="2"/>
+<circle cx="262.8" cy="200" r="6" fill="#5ce5c2"/>
+<text x="262.8" y="187" font-size="16" font-weight="700" text-anchor="middle" fill="#f7fbff">+5.24</text>
+<text x="20" y="249" font-size="16" font-weight="400" text-anchor="start" fill="#bfd0e0">95% CI</text>
+</g>
+</svg>

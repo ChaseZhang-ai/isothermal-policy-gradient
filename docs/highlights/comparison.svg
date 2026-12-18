@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="256" viewBox="0 0 920 256" role="img" font-family="Arial, Helvetica, sans-serif">
+<title>Reversing the task order flips the winner · Qwen2.5-1.5B   /   Final mean Pass@1 across three tasks   /   One training seed</title>
+<rect x="0" y="0" width="920" height="256" rx="16" fill="#f1f5fa"/>
+<text x="30" y="40" font-size="25" font-weight="700" text-anchor="start" fill="#15273e">Reversing the task order flips the winner</text>
+<text x="30" y="70" font-size="18" font-weight="400" text-anchor="start" fill="#455d74">Qwen2.5-1.5B   /   Final mean Pass@1 across three tasks   /   One training seed</text>
+<rect x="32" y="93" width="22" height="10" rx="3" fill="#677f9e"/>
+<text x="64" y="105" font-size="17" font-weight="700" text-anchor="start" fill="#15273e">GRPO</text>
+<rect x="425" y="93" width="22" height="10" rx="3" fill="#007969"/>
+<text x="457" y="105" font-size="17" font-weight="700" text-anchor="start" fill="#15273e">Layerwise IPG</text>
+<text x="30" y="151" font-size="18" font-weight="700" text-anchor="start" fill="#15273e">Main order</text>
+<rect x="214" y="130" width="402.992" height="13" rx="2" fill="#677f9e"/>
+<text x="626.992" y="143" font-size="17" font-weight="700" text-anchor="start" fill="#15273e">49.84%</text>
+<rect x="214" y="151" width="479.321" height="13" rx="2" fill="#007969"/>
+<text x="703.321" y="164" font-size="17" font-weight="700" text-anchor="start" fill="#15273e">59.28%</text>
+<text x="30" y="206" font-size="18" font-weight="700" text-anchor="start" fill="#15273e">Reverse order</text>
+<rect x="214" y="185" width="507.217" height="13" rx="2" fill="#677f9e"/>
+<text x="731.217" y="198" font-size="17" font-weight="700" text-anchor="start" fill="#15273e">62.73%</text>
+<rect x="214" y="206" width="470.912" height="13" rx="2" fill="#007969"/>
+<text x="694.912" y="219" font-size="17" font-weight="700" text-anchor="start" fill="#15273e">58.24%</text>
+</svg>

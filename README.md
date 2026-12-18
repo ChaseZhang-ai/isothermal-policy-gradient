@@ -1,22 +1,43 @@
 # Isothermal Policy Gradients
 
-*Eliminating Cross-Task Mode-Sharpening Collapse in Continual LLM Self-Improvement*
-
 **Zixin Jia** (Peking University), **Huixuan Liang** (Tongji University), and **Chengzhu Zhang** (Independent Researcher)
 
-**Corresponding author** · Chengzhu Zhang ([chase.z.zhang@gmail.com](mailto:chase.z.zhang@gmail.com))
-
-Chengzhu Zhang is a graduate of Central University of Finance and Economics.
-
-[Reproduction package](https://github.com/ChaseZhang-ai/isothermal-policy-gradient/releases/tag/paper-v01.2) · [CPU checks](https://github.com/ChaseZhang-ai/isothermal-policy-gradient/actions/workflows/reproduce.yml)
-
-**Can a model improve on a sequence of reasoning tasks without losing the ability to solve the first one?** On Qwen2.5-1.5B, projecting the policy gradient within each layer raised final three-task Pass@1 from **49.84% to 59.28%**. Reversing the task order changed the tradeoff. Retention improved, but mean Pass@1 fell.
-
 [**Read the paper**](paper/isothermal-policy-gradient-v01.pdf) · [CPU reproduction](#cpu-reproduction) · [Results](#results) · [Figures](#figures) · [Training](docs/experiments.md) · [Evidence guide](docs/evidence.md) · [Citation](#citation)
+
+**Can a model learn a new task without losing its earlier skills?** Layerwise Isothermal Policy Gradients (L-IPG) remove the part of each layer’s policy gradient that points along its entropy gradient. In the main task order, final mean Pass@1 rose by **5.24 to 9.77 percentage points** over GRPO across three models.
+
+<picture>
+  <source media="(max-width: 740px)" srcset="docs/highlights/overview-mobile.svg">
+  <img width="100%" src="docs/highlights/overview.svg" alt="L-IPG gains over GRPO in percentage points. Qwen2.5-1.5B +9.44, Qwen2.5-3B +9.77, Llama-3.2-3B +5.24.">
+</picture>
+
+[Paired bootstrap results](reference/formal_results.json) · Each interval covers evaluation prompts for a single training seed. The sequence was Countdown-3 → GSM8K → ARC-Challenge.
+
+## Results
+
+The model sees three tasks in sequence. The score is the mean final Pass@1 across those tasks. Each prompt has eight sampled answers. The final column uses a paired, task-stratified bootstrap over prompts.
+
+| Model | GRPO | GRPO + KL | L-IPG | L-IPG minus GRPO, pp [95% CI] |
+|---|---:|---:|---:|---:|
+| Qwen2.5-1.5B | 49.84% | 53.19% | **59.28%** | +9.44 [7.19, 11.75] |
+| Qwen2.5-3B | 45.18% | 46.48% | **54.95%** | +9.77 [7.03, 12.50] |
+| Llama-3.2-3B | 55.99% | 55.05% | **61.23%** | +5.24 [3.29, 7.26] |
+
+Each configuration has **one training seed**. The intervals measure uncertainty across evaluation prompts. They do not estimate variation across training seeds. On the reverse sequence, GRPO reached 62.73% and L-IPG 58.24%. At the higher Llama learning rate, L-IPG fell to 35.25%. Both cases are included in the [archived statistics](reference/formal_results.json).
+
+[![On Qwen2.5-1.5B, L-IPG leads by 9.44 points in the main order and trails by 4.49 points in reverse.](docs/highlights/comparison.svg)](paper/figures/fig4_ablations_reverse.pdf)
+
+In reverse order, L-IPG preserved earlier skills better than GRPO (backward transfer of +3.03 versus −3.47 points), yet its final mean Pass@1 was 4.49 points lower. The trajectories below show how the earlier tasks change during training.
 
 [![Countdown retention, MBPP entropy, and the accuracy versus retention tradeoff on Qwen2.5-1.5B.](docs/fig2_continual_trajectories.png)](paper/figures/fig2_continual_trajectories.pdf)
 
 *Figure 2.* Each line follows a model through Countdown-3, GSM8K and ARC-Challenge. The middle panel tracks entropy on MBPP, which was held out of training.
+
+## How it works
+
+At fixed sampled prefixes, compute an entropy gradient and a policy-loss gradient. Within each layer, subtract the component of the latter along the former. The training loop then clips the gradient and applies AdamW. This constrains the raw gradient at the sampled prefixes. The optimizer's actual parameter displacement can still change entropy.
+
+[Projection implementation](experiments/projection.py) · [Training loop](experiments/exp2_continual_rl.py) · [Probe](experiments/exp1_mechanistic_law.py) · [Configurations](experiments/runs.json)
 
 ## CPU reproduction
 
@@ -45,24 +66,6 @@ For the training loop, a small offline PyTorch test, model IDs, and the complete
 
 The [24 result files](data/) contain four gradient probes and 20 continual runs. The [update counts](data/update_counts.csv) distinguish 3,000 sampled batches from 2,750 optimizer updates. Batches with zero advantages were skipped. The CPU run checks these totals and rebuilds the statistics from archived measurements. It does not retrain the models.
 
-## Results
-
-The model sees three tasks in sequence. The score is the mean final Pass@1 across those tasks. Each prompt has eight sampled answers. The final column uses a paired, task-stratified bootstrap over prompts.
-
-| Model | GRPO | GRPO + KL | L-IPG | L-IPG minus GRPO, pp [95% CI] |
-|---|---:|---:|---:|---:|
-| Qwen2.5-1.5B | 49.84% | 53.19% | **59.28%** | +9.44 [7.19, 11.75] |
-| Qwen2.5-3B | 45.18% | 46.48% | **54.95%** | +9.77 [7.03, 12.50] |
-| Llama-3.2-3B | 55.99% | 55.05% | **61.23%** | +5.24 [3.29, 7.26] |
-
-Each configuration has **one training seed**. The intervals measure uncertainty across evaluation prompts. They do not estimate variation across training seeds. On the reverse sequence, GRPO reached 62.73% and L-IPG 58.24%. At the higher Llama learning rate, L-IPG fell to 35.25%. Both cases are included in the [archived statistics](reference/formal_results.json).
-
-## How it works
-
-At fixed sampled prefixes, compute an entropy gradient and a policy-loss gradient. Within each layer, subtract the component of the latter along the former. The training loop then clips the gradient and applies AdamW. This constrains the raw gradient at the sampled prefixes. The optimizer's actual parameter displacement can still change entropy.
-
-[Projection implementation](experiments/projection.py) · [Training loop](experiments/exp2_continual_rl.py) · [Probe](experiments/exp1_mechanistic_law.py) · [Configurations](experiments/runs.json)
-
 ## Figures
 
 Click a preview for the vector original. Figure 2 is shown above.
@@ -81,8 +84,14 @@ Click a preview for the vector original. Figure 2 is shown above.
 
 ## Citation
 
+**Corresponding author** · Chengzhu Zhang ([chase.z.zhang@gmail.com](mailto:chase.z.zhang@gmail.com))
+
+Chengzhu Zhang is a graduate of Central University of Finance and Economics.
+
 **Zixin Jia, Huixuan Liang, and Chengzhu Zhang.** *Isothermal Policy Gradients: Eliminating Cross-Task Mode-Sharpening Collapse in Continual LLM Self-Improvement*. 2026. Reproduction package `paper-v01.2`.
 
 [GitHub citation metadata](CITATION.cff) · [BibTeX](CITATION.bib) · [LaTeX](paper/isothermal-policy-gradient-v01.tex) · [Checksums](SHA256SUMS)
 
 The [reuse notice](NOTICE.md) describes the scope of this release and third-party resources.
+
+[Reproduction package](https://github.com/ChaseZhang-ai/isothermal-policy-gradient/releases/tag/paper-v01.2) · [CPU checks](https://github.com/ChaseZhang-ai/isothermal-policy-gradient/actions/workflows/reproduce.yml)
